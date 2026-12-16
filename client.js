@@ -603,7 +603,7 @@ window.__ModuleLoader__.load({
       ".pf-launcher svg{color:var(--dsw-alias-brand-primary);flex:none}",
       ".pf-mask{position:fixed;inset:0;z-index:75;pointer-events:auto;background:rgba(0,0,0,.26);animation:pf-fade-in .26s var(--pf-out)}",
       "@keyframes pf-fade-in{from{opacity:0}to{opacity:1}}",
-      ".pf-drawer{position:fixed;top:0;right:0;bottom:0;z-index:76;pointer-events:auto;width:min(430px,94vw);display:flex;flex-direction:column;background:var(--dsw-alias-bg-overlay);border-left:1px solid var(--dsw-alias-border-l1);box-shadow:-18px 0 48px rgba(0,0,0,.2);will-change:transform;animation:pf-drawer-in .26s cubic-bezier(.22,1,.36,1)}",
+      ".pf-drawer{position:fixed;top:0;right:0;bottom:0;z-index:76;pointer-events:auto;width:min(430px,94vw);display:flex;flex-direction:column;background:var(--dsw-alias-bg-overlay);border-left:1px solid var(--dsw-alias-border-l1);box-shadow:-18px 0 48px rgba(0,0,0,.2);animation:pf-drawer-in .26s cubic-bezier(.22,1,.36,1)}",
       "@keyframes pf-drawer-in{from{opacity:0;transform:translateX(44px)}to{opacity:1;transform:none}}",
       ".pf-drawer-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--dsw-alias-border-l1)}",
       ".pf-drawer-head svg{color:var(--dsw-alias-brand-primary);flex:none}",
@@ -758,7 +758,8 @@ window.__ModuleLoader__.load({
       "body[data-ds-dark-theme] .pf-switch[aria-checked='true']::after{background:var(--dsw-alias-label-primary-foreground,#0f1115)}",
       // ── DawnUI 精密仪器视觉 Token、毛玻璃、物理弹簧与降级规范 ──
       ":root{--pf-out:cubic-bezier(.2,.8,.2,1);--pf-io:cubic-bezier(.6,0,.2,1);--pf-spring:cubic-bezier(.34,1.56,.64,1);--pf-spring-soft:cubic-bezier(.22,1.24,.36,1);--pf-snap:cubic-bezier(.16,1,.3,1)}",
-      ".pf-launcher,.pf-drawer,.pf-menu-inner,.pf-restart-pop{backdrop-filter:saturate(1.5) blur(18px);-webkit-backdrop-filter:saturate(1.5) blur(18px)}",
+      ".pf-launcher,.pf-menu-inner,.pf-restart-pop{backdrop-filter:saturate(1.5) blur(18px);-webkit-backdrop-filter:saturate(1.5) blur(18px)}",
+      ".pf-drawer::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;backdrop-filter:saturate(1.5) blur(18px);-webkit-backdrop-filter:saturate(1.5) blur(18px)}",
       ".pf-mask{background:rgba(0,0,0,.34);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:pf-fade-in .26s var(--pf-out)}",
       ".pf-drawer{width:min(448px,94vw);animation:pf-drawer-in .36s var(--pf-snap)}",
       "@keyframes pf-drawer-in{from{opacity:0;transform:translateX(52px) scale(.985)}to{opacity:1;transform:none}}",
