@@ -17,9 +17,11 @@ import { appendFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** 一键重启的两条本地路由（同源，只在 127.0.0.1 的 GUI 上可达）。 */
+/** 一键重启的本地路由（同源，只在 127.0.0.1 的 GUI 上可达）。 */
 const RESTART_PATH = '/plugins-folders/restart';
 const PING_PATH = '/plugins-folders/ping';
+/** 重启前的对话盘点：界面上先列清单，主人点确认才真的重启。 */
+const SESSIONS_PATH = '/plugins-folders/sessions';
 /** 默认留 4 秒：让 202 响应先回到浏览器、界面切到“重启中”。 */
 const RESTART_DELAY_SECONDS = 4;
 /** 打包目录里随包分发的重启脚本。 */
@@ -167,6 +169,84 @@ function readDelay(rawUrl) {
   }
 }
 
+function describeError(error) {
+  return String((error && error.message) || error || 'unknown');
+}
+
+/**
+ * 盘点这个 Host 进程里所有还活着的对话。
+ *
+ * 数据源是 `agents` 注册表（活着的 agent 就是活着的会话），标题走 `sessionTitle`
+ * 服务的日志折叠。子对话靠 `session.header.origin === 'subagent'` 认，父会话 id 在
+ * `header.parentSession`。任何一步拿不到都降级成空字段，不让盘点本身把路由搞挂。
+ *
+ * @param {any} ctx
+ */
+export function collectOpenSessions(ctx) {
+  const sessions = [];
+  let agents = null;
+  try {
+    agents = ctx.get('agents');
+  } catch (error) {
+    return { ok: false, error: describeError(error), sessions: [], counts: null };
+  }
+  if (!agents || typeof agents.list !== 'function') {
+    return { ok: false, error: 'agents service unavailable', sessions: [], counts: null };
+  }
+
+  let titles = null;
+  try {
+    titles = ctx.get('sessionTitle');
+  } catch (error) {
+    titles = null;
+  }
+
+  let live = [];
+  try {
+    live = agents.list();
+  } catch (error) {
+    return { ok: false, error: describeError(error), sessions: [], counts: null };
+  }
+
+  for (const agent of live) {
+    if (!agent || typeof agent.id !== 'string') continue;
+    const session = agent.session;
+    const header = (session && session.header) || {};
+    let title = '';
+    try {
+      const snapshot = titles && typeof titles.get === 'function' ? titles.get(session) : undefined;
+      if (snapshot && typeof snapshot.title === 'string') title = snapshot.title;
+    } catch (error) {
+      title = '';
+    }
+    sessions.push({
+      id: agent.id,
+      title,
+      status: agent.status === 'running' ? 'running' : 'idle',
+      kind: header.origin === 'subagent' ? 'sub' : 'main',
+      parent: typeof header.parentSession === 'string' ? header.parentSession : null,
+      depth: Number.isInteger(header.delegationDepth) ? header.delegationDepth : 0,
+      cwd: typeof header.cwd === 'string' ? header.cwd : null,
+    });
+  }
+
+  const rank = (item) => (item.status === 'running' ? 0 : 1);
+  sessions.sort((left, right) => {
+    if (rank(left) !== rank(right)) return rank(left) - rank(right);
+    if (left.kind !== right.kind) return left.kind === 'main' ? -1 : 1;
+    return String(left.title || left.id).localeCompare(String(right.title || right.id));
+  });
+
+  const counts = {
+    total: sessions.length,
+    running: sessions.filter((item) => item.status === 'running').length,
+    idle: sessions.filter((item) => item.status !== 'running').length,
+    main: sessions.filter((item) => item.kind === 'main').length,
+    sub: sessions.filter((item) => item.kind === 'sub').length,
+  };
+  return { ok: true, at: Date.now(), pid: process.pid, counts, sessions };
+}
+
 /**
  * @param {any} ctx
  */
@@ -190,7 +270,7 @@ export function apply(ctx) {
     const manager = ctx.get('pluginManager');
     if (!manager || typeof manager.listBundles !== 'function') return;
     Promise.resolve()
-      .then(() => manager.listBundles())
+      .then(() => manager.listBundles({}))
       .then((bundles) => {
         state.payload = { at: Date.now(), packages: summarize(bundles) };
       })
@@ -217,7 +297,6 @@ export function apply(ctx) {
 
   // webServer 可能在插件 apply 之后才就绪。开机那一次就是这样：只 get 一次拿到 undefined，
   // 三条路由全部没注册，界面上点按钮就像没反应。改用 ctx.inject 等服务出现再注册。
-  const describeError = (error) => String((error && error.message) || error || 'unknown');
 
   try {
     ctx.inject(['webServer'], (scope) => {
@@ -244,6 +323,24 @@ export function apply(ctx) {
           handler: (req, res) => {
             req.resume();
             sendJson(res, 200, { ok: true, pid: process.pid, at: Date.now() });
+          },
+        },
+        {
+          path: SESSIONS_PATH,
+          handler: (req, res) => {
+            req.resume();
+            if (req.method !== 'GET') {
+              res.setHeader('allow', 'GET');
+              sendJson(res, 405, { ok: false, error: 'method not allowed' });
+              return;
+            }
+            let snapshot;
+            try {
+              snapshot = collectOpenSessions(ctx);
+            } catch (error) {
+              snapshot = { ok: false, error: describeError(error), sessions: [], counts: null };
+            }
+            sendJson(res, snapshot.ok ? 200 : 503, snapshot);
           },
         },
         {

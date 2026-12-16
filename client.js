@@ -99,6 +99,17 @@ window.__ModuleLoader__.load({
         restartWaiting: "等 Harness 起来后自动刷新",
         restartFailed: "重启没成功：",
         restartTimeout: "等太久没等到 Harness，手动刷新一下页面吧",
+        restartChecking: "先查一下…",
+        restartCheckTitle: "重启前先看一眼",
+        restartCheckNote: "这些对话还活着，重启会把它们一起掐掉；回来后还能接着聊。",
+        restartCheckFailed: "读不到对话清单（照样可以重启）：",
+        restartCheckEmpty: "现在没有活着的对话。",
+        restartConfirm: "确认重启",
+        restartTotal: "共",
+        restartTagMain: "主对话",
+        restartTagSub: "子对话",
+        restartTagRunning: "运行中",
+        restartTagIdle: "闲置",
       },
       en: {
         launcher: "Plugin folders",
@@ -165,6 +176,17 @@ window.__ModuleLoader__.load({
         restartWaiting: "Waiting for Harness, then reloading",
         restartFailed: "Restart failed: ",
         restartTimeout: "Harness never came back — refresh this page by hand",
+        restartChecking: "Checking…",
+        restartCheckTitle: "Before restarting",
+        restartCheckNote: "These conversations are still open — a restart cuts them off, and they resume after.",
+        restartCheckFailed: "Could not read the conversation list (you can still restart): ",
+        restartCheckEmpty: "No live conversations right now.",
+        restartConfirm: "Restart now",
+        restartTotal: "Total",
+        restartTagMain: "Main",
+        restartTagSub: "Sub",
+        restartTagRunning: "Running",
+        restartTagIdle: "Idle",
       },
     };
 
@@ -270,7 +292,7 @@ window.__ModuleLoader__.load({
       return new Promise(function (resolve, reject) {
         var pluginsCall =
           typeof manager.listPlugins === "function" ? manager.listPlugins() : Promise.resolve(null);
-        Promise.all([manager.listBundles(), pluginsCall])
+        Promise.all([manager.listBundles({}), pluginsCall])
           .then(function (outcome) {
             var bundles = outcome[0];
             if (!bundles || bundles.ok !== true) {
@@ -314,6 +336,27 @@ window.__ModuleLoader__.load({
       });
     }
 
+    /** DSH 0.3 的远程调用统一返回 { ok, value } / { ok: false, error }。 */
+    function unwrapRemote(answer, fallback) {
+      if (!answer || typeof answer !== "object" || answer.ok !== true) {
+        var failure = answer && typeof answer === "object" ? answer.error : null;
+        var message = failure && (failure.message || failure.code);
+        throw new Error(message || fallback || "宿主没有返回结果");
+      }
+      return answer.value;
+    }
+
+    /** 把 ChangeResult 的失败/取消变成异常，成功原样返回。 */
+    function checkChange(result) {
+      if (result && typeof result === "object") {
+        if (result.application === "failed" || result.application === "cancelled") {
+          var code = result.error && result.error.code;
+          throw new Error(result.application + (code ? " · " + code : ""));
+        }
+      }
+      return result;
+    }
+
     function collect() {
       var injected = fromInjection();
       return fromRemote().then(
@@ -339,12 +382,9 @@ window.__ModuleLoader__.load({
       if (!manager || typeof manager.setBundleEnabled !== "function") {
         return Promise.reject(new Error("remote.pluginManager.setBundleEnabled 不可用"));
       }
-      return Promise.resolve(manager.setBundleEnabled(name, enabled)).then(function (result) {
+      return Promise.resolve(manager.setBundleEnabled(name, enabled)).then(function (answer) {
+        var result = checkChange(unwrapRemote(answer, "启用/停用失败"));
         if (result && typeof result === "object") {
-          if (result.application === "failed") {
-            var code = result.error && result.error.code;
-            throw new Error("failed" + (code ? " · " + code : ""));
-          }
           if (result.application === "restart-required") return { restart: true };
         }
         return result;
@@ -467,7 +507,23 @@ window.__ModuleLoader__.load({
       ".pf-restart-dock{position:absolute;right:16px;bottom:16px;z-index:20;pointer-events:auto;animation:pf-fade-in .24s ease}",
       ".pf-restart-dock .pf-restart-btn{border-radius:999px;padding:9px 15px 9px 12px;font-size:12px;font-weight:500;background:var(--dsw-alias-bg-overlay);box-shadow:0 6px 20px rgba(0,0,0,.18)}",
       ".pf-restart-dock .pf-restart-btn:hover{box-shadow:0 10px 26px rgba(0,0,0,.22)}",
-      ".pf-restart-dock .pf-restart-pop{top:auto;right:0;bottom:calc(100% + 10px)}",
+      ".pf-restart-dock .pf-restart-pop{top:auto;right:0;bottom:calc(100% + 10px);width:320px;max-width:calc(100vw - 48px)}",
+      ".pf-restart-pop .pf-sess-count{margin-top:2px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}",
+      ".pf-sess-list{list-style:none;margin:0;padding:4px 0 0;display:flex;flex-direction:column;gap:1px;max-height:200px;overflow:auto;overscroll-behavior:contain}",
+      ".pf-sess-item{display:flex;align-items:center;gap:6px;padding:4px 2px;border-bottom:.5px solid var(--dsw-alias-border-l2);font-size:11px;line-height:1.4;min-width:0}",
+      ".pf-sess-item:last-child{border-bottom:0}",
+      ".pf-sess-tag{flex:none;font-size:10px;line-height:1.5;padding:0 4px;border-radius:4px;border:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}",
+      ".pf-sess-tag.is-main{color:var(--dsw-alias-brand-primary);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,transparent)}",
+      ".pf-sess-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary)}",
+      ".pf-sess-state{flex:none;font-size:10px;line-height:1.5}",
+      ".pf-sess-state.is-running{color:var(--dsw-alias-state-success-primary,#22c55e)}",
+      // 浅底上的 #22c55e 只有 1.9:1，压暗一档到 5:1 以上
+      "body:not([data-ds-dark-theme]) .pf-sess-state.is-running{color:#166534}",
+      ".pf-sess-state.is-idle{color:var(--dsw-alias-label-secondary)}",
+      ".pf-restart-go{appearance:none;border-radius:7px;padding:4px 10px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground,#fff)}",
+      ".pf-restart-go:hover{filter:brightness(1.06)}",
+      ".pf-restart-warn{color:var(--dsw-alias-state-error-primary,#e5484d)}",
+      "body:not([data-ds-dark-theme]) .pf-restart-warn{color:#b91c1c}",
       ".pf-drawer-body{flex:1 1 auto;overflow:auto;padding:12px 14px 74px}",
       ".pf-root{display:flex;flex-direction:column;gap:12px;color:var(--dsw-alias-label-primary);font:inherit}",
       ".pf-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}",
@@ -477,7 +533,7 @@ window.__ModuleLoader__.load({
       ".pf-root .pf-btn:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);border-color:var(--dsw-alias-border-l2)}",
       ".pf-root .pf-btn:active{transform:scale(.97)}",
       ".pf-root .pf-btn:disabled{opacity:.45;cursor:default}",
-      ".pf-root .pf-btn-primary{appearance:none;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:#fff;border-radius:8px;padding:5px 12px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:filter .16s ease,transform .12s ease}",
+      ".pf-root .pf-btn-primary{appearance:none;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground,#fff);border-radius:8px;padding:5px 12px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:filter .16s ease,transform .12s ease}",
       ".pf-root .pf-btn-primary:hover{filter:brightness(1.1)}",
       ".pf-root .pf-btn-primary:active{transform:scale(.97)}",
       ".pf-root .pf-btn-primary:disabled{opacity:.5;cursor:default;filter:none}",
@@ -516,7 +572,7 @@ window.__ModuleLoader__.load({
       ".pf-check{appearance:none;flex:none;width:15px;height:15px;margin:0;border:1px solid var(--dsw-alias-border-l2);border-radius:4px;background:transparent;cursor:pointer;position:relative;transition:background-color .14s ease,border-color .14s ease}",
       ".pf-check:hover{border-color:var(--dsw-alias-brand-primary)}",
       ".pf-check:checked{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}",
-      ".pf-check:checked::after{content:'';position:absolute;left:4px;top:1px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}",
+      ".pf-check:checked::after{content:'';position:absolute;left:4px;top:1px;width:5px;height:9px;border:solid var(--dsw-alias-label-primary-foreground,#fff);border-width:0 2px 2px 0;transform:rotate(45deg)}",
       ".pf-art{flex:none;width:36px;height:36px;border:.5px solid var(--dsw-alias-border-l3,var(--dsw-alias-border-l1));border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-2);display:inline-flex;align-items:center;justify-content:center;overflow:hidden;transition:border-color .16s ease}",
       ".pf-root .pf-row:hover .pf-art{border-color:var(--dsw-alias-border-l2)}",
       ".pf-art img{width:26px;height:26px;object-fit:contain;display:block}",
@@ -527,7 +583,7 @@ window.__ModuleLoader__.load({
       ".pf-ver{font-size:10.5px;color:var(--dsw-alias-label-secondary);flex:none}",
       ".pf-desc{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}",
       ".pf-switch{appearance:none;flex:none;width:34px;height:19px;padding:0;border:0;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 24%,transparent);position:relative;cursor:pointer;transition:background-color .2s cubic-bezier(.22,1,.36,1)}",
-      ".pf-switch::after{content:'';position:absolute;top:2.5px;left:2.5px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .22s cubic-bezier(.22,1,.36,1)}",
+      ".pf-switch::after{content:'';position:absolute;top:2.5px;left:2.5px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-switch-thumb,#fff);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .22s cubic-bezier(.22,1,.36,1)}",
       ".pf-switch[aria-checked='true']{background:var(--dsw-alias-brand-primary)}",
       ".pf-switch[aria-checked='true']::after{transform:translateX(15px)}",
       ".pf-switch:hover{filter:brightness(1.05)}",
@@ -537,7 +593,7 @@ window.__ModuleLoader__.load({
       ".pf-group-check::after{content:'';position:absolute;left:50%;top:50%;width:10px;height:10px;border-radius:3px;background:var(--dsw-alias-brand-primary);transform:translate(-50%,-50%) scale(0);transition:transform .16s cubic-bezier(.22,1,.36,1)}",
       ".pf-group-check[data-state='some']::after{transform:translate(-50%,-50%) scale(1)}",
       ".pf-group-check[data-state='all']{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}",
-      ".pf-group-check[data-state='all']::after{width:10px;height:5px;border-radius:0;background:transparent;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:translate(-50%,-60%) rotate(-45deg) scale(1)}",
+      ".pf-group-check[data-state='all']::after{width:10px;height:5px;border-radius:0;background:transparent;border-left:2px solid var(--dsw-alias-label-primary-foreground,#fff);border-bottom:2px solid var(--dsw-alias-label-primary-foreground,#fff);transform:translate(-50%,-60%) rotate(-45deg) scale(1)}",
       ".pf-group-check:disabled{opacity:.45;cursor:default}",
       ".pf-root .pf-picker{appearance:none;display:inline-flex;align-items:center;gap:5px;justify-content:space-between;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:8px;padding:4px 7px;font-size:11px;line-height:1.5;max-width:104px;cursor:pointer;outline:none;transition:background-color .16s ease,border-color .16s ease}",
       ".pf-root .pf-picker:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);border-color:var(--dsw-alias-border-l2)}",
@@ -563,6 +619,12 @@ window.__ModuleLoader__.load({
       ".pf-drag-wrap[data-dragging='true'] .pf-card{border-color:var(--dsw-alias-border-l2);box-shadow:0 12px 30px rgba(0,0,0,.2);transform:scale(1.008);transition:box-shadow .24s cubic-bezier(.22,1,.36,1),transform .24s cubic-bezier(.22,1,.36,1),border-color .24s cubic-bezier(.22,1,.36,1)}",
       ".pf-drag-wrap[data-dragging='true'] .pf-card-head{cursor:grabbing}",
       ".pf-empty{font-size:12px;color:var(--dsw-alias-label-secondary);padding:8px 2px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
+      // 深色：宿主的 bg-overlay 在深色下是中灰(约 #61666b)，红字压上去只有 1.7:1；
+      // 抽屉改底色、浮层改层 2，让文字与状态色都落在深底上。浅色一行不受影响。
+      "body[data-ds-dark-theme] .pf-drawer,body[data-ds-dark-theme] .pf-topbar{background:var(--dsw-alias-bg-base)}",
+      "body[data-ds-dark-theme] .pf-launcher,body[data-ds-dark-theme] .pf-restart-dock .pf-restart-btn,body[data-ds-dark-theme] .pf-restart-pop,body[data-ds-dark-theme] .pf-menu-inner{background:var(--dsw-alias-bg-layer-2)}",
+      // 深色下 brand 是近白，滑块再用 switch-thumb 的灰只有 2:1，开状态改反色更清楚
+      "body[data-ds-dark-theme] .pf-switch[aria-checked='true']::after{background:var(--dsw-alias-label-primary-foreground,#0f1115)}",
     ].join("");
 
     // ── 图标 ──────────────────────────────────────────────────────────
@@ -1328,7 +1390,7 @@ window.__ModuleLoader__.load({
                   id: folder.id,
                   name: folder.name,
                   items: folder.items.filter(function (entry) {
-                    return targets.indexOf(entry) < 0;
+                    return succeeded.indexOf(entry) < 0;
                   }),
                 };
               }),
@@ -1344,11 +1406,8 @@ window.__ModuleLoader__.load({
           var name = targets[cursor];
           cursor += 1;
           Promise.resolve(manager.removeBundle(name))
-            .then(function (result) {
-              if (result && typeof result === "object" && result.application === "failed") {
-                var code = result.error && result.error.code;
-                throw new Error("failed" + (code ? " · " + code : ""));
-              }
+            .then(function (answer) {
+              checkChange(unwrapRemote(answer, "卸载失败"));
               succeeded.push(name);
             })
             .catch(function (error) {
@@ -1387,15 +1446,12 @@ window.__ModuleLoader__.load({
         var requestId =
           result && typeof result === "object" ? result.installRequestId || result.requestId : undefined;
         if (typeof requestId === "string" && typeof manager.waitForInstall === "function") {
-          return Promise.resolve(manager.waitForInstall(requestId)).then(function (settled) {
+          return Promise.resolve(manager.waitForInstall(requestId)).then(function (answer) {
+            var settled = checkChange(unwrapRemote(answer, "等待安装结果失败"));
             return settled === null || settled === undefined ? result : settleInstall(manager, settled);
           });
         }
-        if (result && typeof result === "object" && result.application === "failed") {
-          var code = result.error && result.error.code;
-          throw new Error("failed" + (code ? " · " + code : ""));
-        }
-        return result;
+        return checkChange(result);
       }
 
       function reinstall(record) {
@@ -1408,11 +1464,14 @@ window.__ModuleLoader__.load({
         var pending = {};
         pending[record.name] = true;
         setBusy(pending);
-        Promise.resolve(manager.installBundle(record.spec || record.name))
-          .then(function (result) {
-            return settleInstall(manager, result);
+        Promise.resolve(manager.installBundle(record.spec || record.name, {}))
+          .then(function (answer) {
+            return settleInstall(manager, unwrapRemote(answer, "重新安装失败"));
           })
-          .then(function () {
+          .then(function (result) {
+            if (result && typeof result === "object" && result.application === "restart-required") {
+              setNotice(copy.restartHint);
+            }
             setRecords(function (previous) {
               var next = previous.filter(function (entry) {
                 return entry.name !== record.name;
@@ -2330,6 +2389,7 @@ window.__ModuleLoader__.load({
     // 宿主那半边起一个脱离进程树的 PowerShell（restart.ps1）去关旧实例、拉新实例。
     var RESTART_URL = "/plugins-folders/restart";
     var PING_URL = "/plugins-folders/ping";
+    var SESSIONS_URL = "/plugins-folders/sessions";
 
     // 宿主先把窗口关掉、必要时强杀，再拉起新实例，全程可能二十多秒；
     // 所以轮询必须“先看到旧实例断掉、再看到新实例回来”才刷新页面，
@@ -2388,6 +2448,26 @@ window.__ModuleLoader__.load({
       });
     }
 
+    // 重启前盘点：宿主把活着的对话列出来，界面上先过一眼
+    function requestSessions() {
+      return fetch(SESSIONS_URL, { cache: "no-store", credentials: "same-origin" }).then(function (
+        response
+      ) {
+        return response
+          .json()
+          .catch(function () {
+            return null;
+          })
+          .then(function (payload) {
+            if (!response.ok || !payload || payload.ok !== true) {
+              var reason = payload && payload.error ? payload.error : "HTTP " + response.status;
+              throw new Error(reason);
+            }
+            return payload;
+          });
+      });
+    }
+
     function pingHost() {
       return fetch(PING_URL, { cache: "no-store", credentials: "same-origin" }).then(function (
         response
@@ -2404,12 +2484,15 @@ window.__ModuleLoader__.load({
       var errorState = useState("");
       var error = errorState[0];
       var setError = errorState[1];
+      var snapshotState = useState(null);
+      var snapshot = snapshotState[0];
+      var setSnapshot = snapshotState[1];
       var wrapRef = useRef(null);
 
-      // 弹层点外面 / 按 Esc 关掉
+      // 弹层点外面 / 按 Esc 关掉；重启进行中不给关，怕主人看不到结果
       useEffect(
         function () {
-          if (phase !== "failed") return undefined;
+          if (phase === "idle" || phase === "running") return undefined;
           var onDown = function (event) {
             if (wrapRef.current && !wrapRef.current.contains(event.target)) setPhase("idle");
           };
@@ -2479,7 +2562,47 @@ window.__ModuleLoader__.load({
           });
       }
 
-      var busy = phase === "running";
+      // 点按钮先不重启：把还活着的对话抓回来，让主人看过清单再点确认
+      function beginCheck() {
+        setError("");
+        setSnapshot(null);
+        setPhase("checking");
+        requestSessions()
+          .then(function (payload) {
+            setSnapshot(payload);
+            setPhase("check");
+          })
+          .catch(function (failure) {
+            setError(String((failure && failure.message) || failure));
+            setSnapshot(null);
+            setPhase("check");
+          });
+      }
+
+      function sessionRow(item) {
+        return h(
+          "li",
+          { key: item.id, className: "pf-sess-item" },
+          h(
+            "span",
+            {
+              className: "pf-sess-tag " + (item.kind === "sub" ? "is-sub" : "is-main"),
+            },
+            item.kind === "sub" ? copy.restartTagSub : copy.restartTagMain
+          ),
+          h("span", { className: "pf-sess-name", title: item.id }, item.title || item.id),
+          h(
+            "span",
+            {
+              className: "pf-sess-state " + (item.status === "running" ? "is-running" : "is-idle"),
+            },
+            item.status === "running" ? copy.restartTagRunning : copy.restartTagIdle
+          )
+        );
+      }
+
+      var busy = phase === "running" || phase === "checking";
+      var counts = snapshot && snapshot.counts ? snapshot.counts : null;
       var children = [
         h(
           "button",
@@ -2492,15 +2615,86 @@ window.__ModuleLoader__.load({
             onClick: function (event) {
               if (event && typeof event.stopPropagation === "function") event.stopPropagation();
               if (busy) return;
-              fire();
+              beginCheck();
             },
           },
           restartGlyph(),
-          h("span", null, busy ? copy.restartBusy : copy.restart)
+          h(
+            "span",
+            null,
+            phase === "running"
+              ? copy.restartBusy
+              : phase === "checking"
+                ? copy.restartChecking
+                : copy.restart
+          )
         ),
       ];
 
-      if (busy) {
+      if (phase === "check") {
+        var rows = snapshot && Array.isArray(snapshot.sessions) ? snapshot.sessions : [];
+        children.push(
+          h(
+            "div",
+            { key: "check", className: "pf-restart-pop", role: "dialog" },
+            h("div", { className: "pf-restart-pop-title" }, copy.restartCheckTitle),
+            error ? null : h("div", { className: "pf-restart-pop-note" }, copy.restartCheckNote),
+            error
+              ? h("div", { className: "pf-restart-pop-note pf-restart-warn" }, copy.restartCheckFailed + error)
+              : null,
+            counts
+              ? h(
+                  "div",
+                  { className: "pf-sess-count" },
+                  copy.restartTotal +
+                    " " +
+                    counts.total +
+                    " · " +
+                    copy.restartTagMain +
+                    " " +
+                    counts.main +
+                    " · " +
+                    copy.restartTagSub +
+                    " " +
+                    counts.sub +
+                    " · " +
+                    copy.restartTagRunning +
+                    " " +
+                    counts.running +
+                    " · " +
+                    copy.restartTagIdle +
+                    " " +
+                    counts.idle
+                )
+              : null,
+            rows.length
+              ? h("ul", { className: "pf-sess-list" }, rows.map(sessionRow))
+              : !error && snapshot
+                ? h("div", { className: "pf-restart-pop-note" }, copy.restartCheckEmpty)
+                : null,
+            h(
+              "div",
+              { className: "pf-restart-pop-actions" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "pf-restart-cancel",
+                  onClick: function () {
+                    setPhase("idle");
+                  },
+                },
+                copy.cancel
+              ),
+              h(
+                "button",
+                { type: "button", className: "pf-restart-go", onClick: fire },
+                copy.restartConfirm
+              )
+            )
+          )
+        );
+      } else if (phase === "running") {
         children.push(
           h(
             "div",

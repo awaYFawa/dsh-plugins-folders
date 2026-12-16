@@ -3,6 +3,47 @@
 All notable changes to **dsh-plugins-folders** are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [SemVer](https://semver.org/).
 
+## [1.2.9] — 2025-11-26
+
+### Fixed
+
+- 深色模式适配。`--dsw-alias-brand-primary` 在深色主题下是**近白**（浅色下是近黑），
+  凡是「brand 底 + 写死 `#fff` 字/勾/滑块」的组合在深色下都变成白底白字：
+  - 主按钮 `.pf-btn-primary`（新建分组 / 重装 / 移动 / 批量）与「确认重启」按钮 →
+    文字改用 `--dsw-alias-label-primary-foreground`（浅色 #fff / 深色 #0f1115）。
+  - 复选框与整组复选框的勾 →
+    勾线改用同一个 foreground token，深色下变成白底深勾。
+  - 开关滑块 → 改用 `--dsw-alias-switch-thumb`；深色开状态再覆盖成 foreground
+    （近白轨道 + 灰滑块只有 2:1，看不清）。
+- 抽屉、浮标、重启确认层、分组菜单在深色下不再用 `--dsw-alias-bg-overlay`
+  （深色是 rgb(97,102,107) 中灰，红字压上去只有 1.71:1），改用 `bg-base` / `bg-layer-2`，
+  状态色落回深底。
+- `--dsw-alias-state-error` / `--dsw-alias-state-success` 这两个 token 在主题里不存在，
+  提示条与「运行中」标签实际拿不到颜色；改用 `-primary` 后缀的真 token。
+- 浅色不变：以上改动在浅色下解析出的颜色与改前一致（foreground=#fff、
+  switch-thumb=#fff），新增的覆盖规则全部只在 `body[data-ds-dark-theme]` 下命中。
+
+### Verified
+
+- 深色预览逐元素 WCAG 审计：51 个文本节点全部 ≥4.5:1（最暗 4.77），
+  修复前有 5 个节点在 1.05–1.71 之间。
+- 浅色预览同款审计：仅剩两处历史遗留（提示条红字 3.25、卸载按钮 4.50），
+  本次未改动它们以保持浅色外观不变。
+
+
+
+### Added
+
+- 重启前先盘点对话：点「重启 Harness」不再直接重启，而是先列出这个 Host 里还活着的会话——
+  每条给标题（没有标题就落到 ID）、主对话 / 子对话标签、运行中 / 闲置状态，顶部汇总
+  「共 N · 主 N · 子 N · 运行中 N · 闲置 N」。看过清单再点「确认重启」才真的重启。
+- 新增宿主路由 `GET /plugins-folders/sessions`，返回同一份盘点结果；读不到清单时会给出原因，
+  但确认按钮照样可用（不让盘点失败把重启堵死）。
+
+### Changed
+
+- 弹层加宽到 320px（窄屏按 `calc(100vw - 48px)` 收），会话列表最高 200px 内部滚动。
+
 ## [1.2.7] — 2025-11-04
 
 ### Changed
