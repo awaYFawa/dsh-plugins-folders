@@ -357,13 +357,94 @@ window.__ModuleLoader__.load({
       return result;
     }
 
-    function collect() {
+    var scanCache = null;
+    var inflightRemote = null;
+    var CACHE_TTL_MS = 30000;
+    var FIRST_FRAME_ROWS = 10;
+    var CHUNK_ROWS = 20;
+
+    function scanItemsEqual(a, b) {
+      if (a === b) return true;
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i += 1) {
+        var x = a[i];
+        var y = b[i];
+        if (
+          x.name !== y.name ||
+          x.enabled !== y.enabled ||
+          x.version !== y.version ||
+          x.readOnly !== y.readOnly ||
+          x.title !== y.title ||
+          x.icon !== y.icon ||
+          x.description !== y.description
+        ) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function getInitialScan() {
+      if (scanCache && Array.isArray(scanCache.items) && scanCache.items.length > 0) {
+        return {
+          status: "ready",
+          source: scanCache.source,
+          items: scanCache.items,
+          error: "",
+          readOnly: scanCache.readOnly === true,
+        };
+      }
       var injected = fromInjection();
-      return fromRemote().then(
+      if (injected && injected.length > 0) {
+        return { status: "ready", source: "host", items: injected, error: "", readOnly: true };
+      }
+      return { status: "loading", source: "", items: [], error: "", readOnly: false };
+    }
+
+    function fetchRemoteDedup(force) {
+      if (!force && inflightRemote) return inflightRemote;
+      var req = fromRemote().then(
+        function (result) {
+          if (inflightRemote === req) inflightRemote = null;
+          scanCache = {
+            source: result.source,
+            items: result.items,
+            readOnly: false,
+            at: Date.now(),
+          };
+          return result;
+        },
+        function (error) {
+          if (inflightRemote === req) inflightRemote = null;
+          throw error;
+        }
+      );
+      inflightRemote = req;
+      return req;
+    }
+
+    function prewarmScan() {
+      readStore();
+      readRecords();
+      if (scanCache && scanCache.source === "remote" && Date.now() - scanCache.at < CACHE_TTL_MS) return;
+      if (inflightRemote) return;
+      var manager = getManager();
+      if (!manager || typeof manager.listBundles !== "function") return;
+      fetchRemoteDedup(false).catch(function () {
+        /* 预热失败静默忽略，打开抽屉时仍会正常兜底 */
+      });
+    }
+
+    function collect(force) {
+      var injected = fromInjection();
+      return fetchRemoteDedup(force === true).then(
         function (result) {
           return result;
         },
         function (error) {
+          if (scanCache && scanCache.items && scanCache.items.length > 0) {
+            return { source: scanCache.source, items: scanCache.items, readOnly: scanCache.readOnly === true };
+          }
           if (injected && injected.length > 0) {
             return { source: "host", items: injected, readOnly: true };
           }
@@ -423,17 +504,21 @@ window.__ModuleLoader__.load({
       return { version: 1, folders: folders };
     }
 
+    var storeCache = null;
+
     function readStore() {
+      if (storeCache) return storeCache;
       try {
         var raw = window.localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { version: 1, folders: [] };
-        return normalize(JSON.parse(raw));
+        storeCache = raw ? normalize(JSON.parse(raw)) : { version: 1, folders: [] };
+        return storeCache;
       } catch (error) {
         return { version: 1, folders: [] };
       }
     }
 
     function writeStore(store) {
+      storeCache = store;
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
       } catch (error) {
@@ -442,12 +527,21 @@ window.__ModuleLoader__.load({
     }
 
     // ── 卸载记录 ──────────────────────────────────────────────────────
+    var recordsCache = null;
+
     function readRecords() {
+      if (recordsCache) return recordsCache;
       try {
         var raw = window.localStorage.getItem(RECORD_KEY);
-        if (!raw) return [];
+        if (!raw) {
+          recordsCache = [];
+          return recordsCache;
+        }
         var list = JSON.parse(raw);
-        if (!Array.isArray(list)) return [];
+        if (!Array.isArray(list)) {
+          recordsCache = [];
+          return recordsCache;
+        }
         var records = [];
         for (var index = 0; index < list.length; index += 1) {
           var entry = list[index];
@@ -461,13 +555,15 @@ window.__ModuleLoader__.load({
             at: typeof entry.at === "number" ? entry.at : Date.now(),
           });
         }
-        return records;
+        recordsCache = records;
+        return recordsCache;
       } catch (error) {
         return [];
       }
     }
 
     function writeRecords(records) {
+      recordsCache = records;
       try {
         window.localStorage.setItem(RECORD_KEY, JSON.stringify(records));
       } catch (error) {
@@ -483,7 +579,7 @@ window.__ModuleLoader__.load({
       ".pf-launcher svg{color:var(--dsw-alias-brand-primary);flex:none}",
       ".pf-mask{position:fixed;inset:0;z-index:75;pointer-events:auto;background:rgba(0,0,0,.26);animation:pf-fade-in .26s ease}",
       "@keyframes pf-fade-in{from{opacity:0}to{opacity:1}}",
-      ".pf-drawer{position:fixed;top:0;right:0;bottom:0;z-index:76;pointer-events:auto;width:min(430px,94vw);display:flex;flex-direction:column;background:var(--dsw-alias-bg-overlay);border-left:1px solid var(--dsw-alias-border-l1);box-shadow:-18px 0 48px rgba(0,0,0,.2);animation:pf-drawer-in .34s cubic-bezier(.22,1,.36,1)}",
+      ".pf-drawer{position:fixed;top:0;right:0;bottom:0;z-index:76;pointer-events:auto;width:min(430px,94vw);display:flex;flex-direction:column;background:var(--dsw-alias-bg-overlay);border-left:1px solid var(--dsw-alias-border-l1);box-shadow:-18px 0 48px rgba(0,0,0,.2);will-change:transform;animation:pf-drawer-in .26s cubic-bezier(.22,1,.36,1)}",
       "@keyframes pf-drawer-in{from{opacity:0;transform:translateX(44px)}to{opacity:1;transform:none}}",
       ".pf-drawer-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--dsw-alias-border-l1)}",
       ".pf-drawer-head svg{color:var(--dsw-alias-brand-primary);flex:none}",
@@ -567,7 +663,7 @@ window.__ModuleLoader__.load({
       ".pf-root .pf-card[data-open='true'] .pf-card-inner{transform:none}",
       ".pf-root .pf-card[data-open='false'] .pf-card-inner{transform:translateY(-6px)}",
       ".pf-rows{display:flex;flex-direction:column;gap:2px;padding:2px 0 4px}",
-      ".pf-row{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 6px;border-radius:10px;background:transparent;transition:background-color .18s ease}",
+      ".pf-row{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 6px;border-radius:10px;background:transparent;content-visibility:auto;contain-intrinsic-size:auto 52px;transition:background-color .18s ease}",
       ".pf-root .pf-row:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}",
       ".pf-check{appearance:none;flex:none;width:15px;height:15px;margin:0;border:1px solid var(--dsw-alias-border-l2);border-radius:4px;background:transparent;cursor:pointer;position:relative;transition:background-color .14s ease,border-color .14s ease}",
       ".pf-check:hover{border-color:var(--dsw-alias-brand-primary)}",
@@ -799,9 +895,12 @@ window.__ModuleLoader__.load({
     // ── 分组面板（抽屉内容）──────────────────────────────────────────
     function FoldersPanel() {
       var copy = text();
-      var scanState = useState({ status: "loading", source: "", items: [], error: "", readOnly: false });
+      var scanState = useState(getInitialScan);
       var scan = scanState[0];
       var setScan = scanState[1];
+      var budgetState = useState(FIRST_FRAME_ROWS);
+      var renderBudget = budgetState[0];
+      var setRenderBudget = budgetState[1];
 
       var storeState = useState(readStore);
       var store = storeState[0];
@@ -882,8 +981,21 @@ window.__ModuleLoader__.load({
 
       useEffect(function () {
         var alive = true;
-        setScan({ status: "loading", source: "", items: [], error: "", readOnly: false });
-        collect().then(function (result) {
+        var isFreshRemote =
+          reload === 0 &&
+          scanCache &&
+          scanCache.source === "remote" &&
+          Date.now() - scanCache.at < CACHE_TTL_MS;
+        if (isFreshRemote) {
+          return function () {
+            alive = false;
+          };
+        }
+        setScan(function (previous) {
+          if (previous.items && previous.items.length > 0) return previous;
+          return { status: "loading", source: "", items: [], error: "", readOnly: false };
+        });
+        collect(reload > 0).then(function (result) {
           if (!alive) return;
           if (result.source === "none") {
             try {
@@ -894,12 +1006,23 @@ window.__ModuleLoader__.load({
             setScan({ status: "error", source: "none", items: [], error: result.error || "unknown", readOnly: false });
             return;
           }
-          setScan({
-            status: "ready",
-            source: result.source,
-            items: result.items,
-            error: "",
-            readOnly: result.readOnly === true,
+          setScan(function (previous) {
+            var nextReadOnly = result.readOnly === true;
+            if (
+              previous.status === "ready" &&
+              previous.source === result.source &&
+              previous.readOnly === nextReadOnly &&
+              scanItemsEqual(previous.items, result.items)
+            ) {
+              return previous;
+            }
+            return {
+              status: "ready",
+              source: result.source,
+              items: result.items,
+              error: "",
+              readOnly: nextReadOnly,
+            };
           });
         });
         return function () {
@@ -1030,9 +1153,16 @@ window.__ModuleLoader__.load({
       );
 
       var folderRects = useRef({});
-      useLayoutEffect(function () {
-        animateReorder(folderRefs, folderRects, folderDrag !== null);
-      });
+      var wasDraggingRef = useRef(false);
+      useLayoutEffect(
+        function () {
+          var active = folderDrag !== null;
+          if (!active && !wasDraggingRef.current) return;
+          wasDraggingRef.current = active;
+          animateReorder(folderRefs, folderRects, active);
+        },
+        [folderDrag, folders]
+      );
 
       var known = useMemo(
         function () {
@@ -1045,49 +1175,140 @@ window.__ModuleLoader__.load({
         [scan.items]
       );
 
-      function membersOf(folder) {
-        var members = [];
-        for (var index = 0; index < folder.items.length; index += 1) {
-          var entry = known[folder.items[index]];
-          if (entry) members.push(entry);
-        }
-        return sortMembers(members);
-      }
-
-      var assigned = {};
-      for (var folderIndex = 0; folderIndex < folders.length; folderIndex += 1) {
-        var folderItems = folders[folderIndex].items;
-        for (var itemIndex = 0; itemIndex < folderItems.length; itemIndex += 1) {
-          assigned[folderItems[itemIndex]] = true;
-        }
-      }
-      var loose = sortMembers(
-        scan.items.filter(function (item) {
-          return !assigned[item.name];
-        })
+      var groupedData = useMemo(
+        function () {
+          var byFolder = {};
+          var assignedMap = {};
+          for (var folderIndex = 0; folderIndex < folders.length; folderIndex += 1) {
+            var folder = folders[folderIndex];
+            var members = [];
+            var folderItems = folder.items;
+            for (var itemIndex = 0; itemIndex < folderItems.length; itemIndex += 1) {
+              var itemName = folderItems[itemIndex];
+              assignedMap[itemName] = true;
+              var entry = known[itemName];
+              if (entry) members.push(entry);
+            }
+            byFolder[folder.id] = sortMembers(members);
+          }
+          var looseList = sortMembers(
+            scan.items.filter(function (item) {
+              return !assignedMap[item.name];
+            })
+          );
+          return { byFolder: byFolder, loose: looseList };
+        },
+        [folders, known, scan.items]
       );
 
+      function membersOf(folder) {
+        return groupedData.byFolder[folder.id] || [];
+      }
+
+      var loose = groupedData.loose;
+      var needle = query.trim().toLowerCase();
+      var searching = needle.length > 0;
+
       function matchItem(item) {
-        var needle = query.trim().toLowerCase();
         if (!needle) return true;
         return (
           ((item.title || "") + "\n" + (item.name || "") + "\n" + (item.description || "")).toLowerCase().indexOf(needle) >= 0
         );
       }
 
-      var searching = query.trim().length > 0;
-      var visibleFolders = folders.filter(function (folder) {
-        return !searching || membersOf(folder).some(matchItem);
-      });
-      var visibleLoose = loose.filter(matchItem);
-      var visibleRecords = records.filter(function (record) {
-        if (!searching) return true;
-        return (record.title + "\n" + record.name).toLowerCase().indexOf(query.trim().toLowerCase()) >= 0;
-      });
-      var visibleCount =
-        visibleFolders.reduce(function (sum, folder) {
-          return sum + membersOf(folder).filter(matchItem).length;
-        }, 0) + visibleLoose.length;
+      var filteredView = useMemo(
+        function () {
+          var filteredByFolder = {};
+          var visFolders = [];
+          var count = 0;
+          for (var i = 0; i < folders.length; i += 1) {
+            var folder = folders[i];
+            var rawMembers = groupedData.byFolder[folder.id] || [];
+            var matched = searching ? rawMembers.filter(matchItem) : rawMembers;
+            filteredByFolder[folder.id] = matched;
+            if (!searching || matched.length > 0) {
+              visFolders.push(folder);
+              count += matched.length;
+            }
+          }
+          var visLoose = searching ? loose.filter(matchItem) : loose;
+          count += visLoose.length;
+          var visRecords = searching
+            ? records.filter(function (record) {
+                return (record.title + "\n" + record.name).toLowerCase().indexOf(needle) >= 0;
+              })
+            : records;
+          return {
+            byFolder: filteredByFolder,
+            visibleFolders: visFolders,
+            visibleLoose: visLoose,
+            visibleRecords: visRecords,
+            visibleCount: count,
+          };
+        },
+        [folders, groupedData, loose, needle, searching, records]
+      );
+
+      var visibleFolders = filteredView.visibleFolders;
+      var visibleLoose = filteredView.visibleLoose;
+      var visibleRecords = filteredView.visibleRecords;
+      var visibleCount = filteredView.visibleCount;
+
+      var totalOpenRows = useMemo(
+        function () {
+          if (scan.status !== "ready") return 0;
+          var total = 0;
+          for (var i = 0; i < visibleFolders.length; i += 1) {
+            var folder = visibleFolders[i];
+            var open = searching
+              ? true
+              : Object.prototype.hasOwnProperty.call(collapsed, folder.id)
+                ? collapsed[folder.id] === true
+                : false;
+            if (open) total += (filteredView.byFolder[folder.id] || []).length;
+          }
+          var looseOpen = searching
+            ? true
+            : Object.prototype.hasOwnProperty.call(collapsed, "__loose")
+              ? collapsed["__loose"] === true
+              : true;
+          if (looseOpen) total += visibleLoose.length;
+          var removedOpen = searching
+            ? true
+            : Object.prototype.hasOwnProperty.call(collapsed, "__removed")
+              ? collapsed["__removed"] === true
+              : false;
+          if (removedOpen) total += visibleRecords.length;
+          return total;
+        },
+        [scan.status, visibleFolders, filteredView, visibleLoose, visibleRecords, collapsed, searching]
+      );
+
+      useEffect(
+        function () {
+          if (scan.status !== "ready" || renderBudget >= totalOpenRows) return undefined;
+          var rafId = 0;
+          var schedule =
+            typeof window.requestAnimationFrame === "function"
+              ? window.requestAnimationFrame
+              : function (cb) {
+                  return setTimeout(cb, 16);
+                };
+          var cancel =
+            typeof window.cancelAnimationFrame === "function"
+              ? window.cancelAnimationFrame
+              : clearTimeout;
+          rafId = schedule(function () {
+            setRenderBudget(function (prev) {
+              return prev >= totalOpenRows ? prev : Math.min(totalOpenRows, prev + CHUNK_ROWS);
+            });
+          });
+          return function () {
+            cancel(rafId);
+          };
+        },
+        [scan.status, renderBudget, totalOpenRows]
+      );
 
       var selectedNames = Object.keys(selected).filter(function (name) {
         return selected[name] === true && known[name] !== undefined;
@@ -1596,6 +1817,8 @@ window.__ModuleLoader__.load({
           return h("img", {
             src: item.icon,
             alt: "",
+            loading: "lazy",
+            decoding: "async",
             draggable: false,
             onError: function () {
               setBadIcons(function (previous) {
@@ -1684,6 +1907,19 @@ window.__ModuleLoader__.load({
         toggleCollapse(groupId);
       }
 
+      var rowBudgetRemaining = renderBudget;
+
+      function takeSlice(list) {
+        if (rowBudgetRemaining <= 0) return [];
+        if (list.length <= rowBudgetRemaining) {
+          rowBudgetRemaining -= list.length;
+          return list;
+        }
+        var slice = list.slice(0, rowBudgetRemaining);
+        rowBudgetRemaining = 0;
+        return slice;
+      }
+
       function renderGroup(groupId, name, members, actions, emptyText, currentFolderId) {
         var open = isOpen(groupId);
         var manageable = members.filter(function (member) {
@@ -1699,6 +1935,7 @@ window.__ModuleLoader__.load({
           manageable.some(function (member) {
             return member.enabled === true;
           });
+        var shownMembers = open ? takeSlice(members) : [];
         return h(
           "section",
           { key: groupId, className: "pf-card", "data-open": open ? "true" : "false" },
@@ -1767,22 +2004,24 @@ window.__ModuleLoader__.load({
             h(
               "div",
               { className: "pf-card-inner" },
-              members.length === 0
-                ? h("div", { className: "pf-empty" }, emptyText)
-                : h(
-                    "div",
-                    { className: "pf-rows" },
-                    members.map(function (member) {
-                      return renderRow(member, currentFolderId);
-                    })
-                  )
+              !open
+                ? null
+                : members.length === 0
+                  ? h("div", { className: "pf-empty" }, emptyText)
+                  : h(
+                      "div",
+                      { className: "pf-rows" },
+                      shownMembers.map(function (member) {
+                        return renderRow(member, currentFolderId);
+                      })
+                    )
             )
           )
         );
       }
 
       function renderFolder(folder) {
-        var members = membersOf(folder).filter(matchItem);
+        var members = filteredView.byFolder[folder.id] || [];
         var renaming = renamingId === folder.id;
         var confirming = confirmId === folder.id;
         var actions = renaming
@@ -1983,7 +2222,11 @@ window.__ModuleLoader__.load({
           h(
             "div",
             { className: "pf-card-body" },
-            h("div", { className: "pf-card-inner" }, h("div", { className: "pf-rows" }, visibleRecords.map(renderRecord)))
+            h(
+              "div",
+              { className: "pf-card-inner" },
+              open ? h("div", { className: "pf-rows" }, takeSlice(visibleRecords).map(renderRecord)) : null
+            )
           )
         );
       }
@@ -2889,7 +3132,11 @@ window.__ModuleLoader__.load({
             style: pos ? { left: pos.left + "px", top: pos.top + "px", right: "auto", bottom: "auto" } : undefined,
             "aria-haspopup": "dialog",
             "aria-expanded": "false",
-            onPointerDown: onDragStart,
+            onPointerEnter: prewarmScan,
+            onPointerDown: function (event) {
+              prewarmScan();
+              onDragStart(event);
+            },
             onClick: function (event) {
               if (movedRef.current) {
                 event.preventDefault();
@@ -2987,6 +3234,17 @@ window.__ModuleLoader__.load({
         if (ctx.logger && ctx.logger.warn) {
           ctx.logger.warn("dsh-plugins-folders: 样式注入失败", error);
         }
+      }
+
+      try {
+        ctx.effect(function () {
+          var timer = setTimeout(prewarmScan, 600);
+          return function () {
+            clearTimeout(timer);
+          };
+        }, "dsh-plugins-folders: prewarm");
+      } catch (error) {
+        /* 预热失败不影响入口注册 */
       }
 
       try {
