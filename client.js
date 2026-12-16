@@ -751,6 +751,21 @@ window.__ModuleLoader__.load({
       "body:not([data-ds-dark-theme]) .pf-row-err{color:#b91c1c}",
       ".pf-retry-link{appearance:none;border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer;padding:0;font-size:11px;font-weight:600}",
       ".pf-root .pf-input[data-invalid='true']{box-shadow:inset 0 0 0 1px var(--dsw-alias-state-error-primary,#e5484d);border-color:var(--dsw-alias-state-error-primary,#e5484d);animation:pf-shake .3s var(--pf-out)}",
+      // ── DawnUI 阻尼弹簧微动效：分组展开/收起、子行级联滑入、抽屉退出、开关按压弹性 ──
+      "@keyframes pf-fade-out{from{opacity:1}to{opacity:0}}",
+      "@keyframes pf-drawer-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(36px)}}",
+      "@keyframes pf-row-in{from{opacity:0;transform:translateY(-6px) scale(.985)}to{opacity:1;transform:none}}",
+      ".pf-mask[data-closing='true']{animation:pf-fade-out .2s var(--pf-out) forwards;pointer-events:none}",
+      ".pf-drawer[data-closing='true']{animation:pf-drawer-out .22s var(--pf-out) forwards;pointer-events:none}",
+      ".pf-caret{transition:transform .32s var(--pf-spring)}",
+      ".pf-card-body{transition:grid-template-rows .32s var(--pf-out),opacity .24s var(--pf-out)}",
+      ".pf-card-inner{transition:transform .32s var(--pf-out)}",
+      ".pf-card[data-open='true'][data-cascade='true'] .pf-row{animation:pf-row-in .28s var(--pf-out) both;animation-delay:calc(var(--pf-i,0) * 18ms)}",
+      ".pf-switch::after{transition:transform .26s var(--pf-spring),width .16s var(--pf-out)}",
+      ".pf-switch:not(:disabled):active::after{width:17px}",
+      ".pf-switch[aria-checked='true']:not(:disabled):active::after{transform:translateX(12px)}",
+      ".pf-group-check::after{transition:transform .22s var(--pf-spring)}",
+      ".pf-menu{animation:pf-menu-in .22s var(--pf-spring)}",
       "@media (prefers-reduced-motion:reduce){.pf-launcher,.pf-mask,.pf-drawer,.pf-card,.pf-card-body,.pf-card-inner,.pf-caret,.pf-row,.pf-switch,.pf-switch::after,.pf-group-check::before,.pf-group-check::after,.pf-menu,.pf-spinner,.pf-saved-badge{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}",
       "html.uim-rm .pf-launcher,html.uim-rm .pf-mask,html.uim-rm .pf-drawer,html.uim-rm .pf-card,html.uim-rm .pf-card-body,html.uim-rm .pf-card-inner,html.uim-rm .pf-caret,html.uim-rm .pf-row,html.uim-rm .pf-switch,html.uim-rm .pf-switch::after,html.uim-rm .pf-group-check::before,html.uim-rm .pf-group-check::after,html.uim-rm .pf-menu,html.uim-rm .pf-spinner,html.uim-rm .pf-saved-badge{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}",
     ].join("");
@@ -945,6 +960,14 @@ window.__ModuleLoader__.load({
       var collapsedState = useState({});
       var collapsed = collapsedState[0];
       var setCollapsed = collapsedState[1];
+
+      var animGroupsState = useState({});
+      var animGroups = animGroupsState[0];
+      var setAnimGroups = animGroupsState[1];
+      var animTimersRef = useRef({});
+      var cascadeGroupsState = useState({});
+      var cascadeGroups = cascadeGroupsState[0];
+      var setCascadeGroups = cascadeGroupsState[1];
 
       var badIconsState = useState({});
       var badIcons = badIconsState[0];
@@ -1620,11 +1643,72 @@ window.__ModuleLoader__.load({
       }
 
       function toggleCollapse(groupId) {
+        var currentlyOpen = isOpen(groupId);
+        var nextOpen = !currentlyOpen;
+        if (animTimersRef.current[groupId]) {
+          clearTimeout(animTimersRef.current[groupId]);
+          delete animTimersRef.current[groupId];
+        }
         setCollapsed(function (previous) {
           var next = assign({}, previous);
-          next[groupId] = previous[groupId] !== true;
+          next[groupId] = nextOpen;
           return next;
         });
+        if (nextOpen) {
+          // 两帧展开：先在 0fr 挂载 DOM，下一帧翻为 data-open=true 触发完整高度过渡与子行级联滑入
+          setAnimGroups(function (prev) {
+            var next = assign({}, prev);
+            next[groupId] = "entering";
+            return next;
+          });
+          setCascadeGroups(function (prev) {
+            var next = assign({}, prev);
+            next[groupId] = true;
+            return next;
+          });
+          var raf =
+            typeof window.requestAnimationFrame === "function"
+              ? window.requestAnimationFrame
+              : function (cb) {
+                  return setTimeout(cb, 16);
+                };
+          raf(function () {
+            raf(function () {
+              if (!aliveRef.current) return;
+              setAnimGroups(function (prev) {
+                if (prev[groupId] !== "entering") return prev;
+                var next = assign({}, prev);
+                delete next[groupId];
+                return next;
+              });
+            });
+          });
+          animTimersRef.current[groupId] = setTimeout(function () {
+            if (!aliveRef.current) return;
+            setCascadeGroups(function (prev) {
+              if (!prev[groupId]) return prev;
+              var next = assign({}, prev);
+              delete next[groupId];
+              return next;
+            });
+          }, 520);
+        } else {
+          // 收起：保留 DOM 播放 290ms 折叠动画后再卸载，避免瞬断
+          setAnimGroups(function (prev) {
+            var next = assign({}, prev);
+            next[groupId] = "leaving";
+            return next;
+          });
+          animTimersRef.current[groupId] = setTimeout(function () {
+            if (!aliveRef.current) return;
+            setAnimGroups(function (prev) {
+              if (prev[groupId] !== "leaving") return prev;
+              var next = assign({}, prev);
+              delete next[groupId];
+              return next;
+            });
+          }, 290);
+        }
       }
 
       /** 卡片上长按 320ms 进入拖动；行内按钮/输入框/开关不触发。 */
@@ -2059,18 +2143,20 @@ window.__ModuleLoader__.load({
         ];
       }
 
-      function renderRow(item, currentFolderId) {
+      function renderRow(item, currentFolderId, rowIndex) {
         var open = menu !== null && menu.kind !== "context" && menu.batch !== true && menu.name === item.name;
         var pending = busy[item.name] === true;
         var slowPending = delayedBusy[item.name] === true;
         var saved = rowSaved[item.name] === true;
         var rowErr = rowErrors[item.name] || null;
         var locked = item.readOnly || scan.readOnly;
+        var cascadeIdx = typeof rowIndex === "number" ? Math.min(rowIndex, 10) : 0;
         return h(
           "div",
           {
             key: item.name,
             className: "pf-row",
+            style: { "--pf-i": String(cascadeIdx) },
             "data-flash": saved ? "true" : "false",
             "data-error": rowErr ? "true" : "false",
             title: copy.manageRow,
@@ -2177,6 +2263,9 @@ window.__ModuleLoader__.load({
 
       function renderGroup(groupId, name, members, actions, emptyText, currentFolderId) {
         var open = isOpen(groupId);
+        var animPhase = animGroups[groupId] || "";
+        var shouldMountBody = open || animPhase === "leaving";
+        var visualOpen = open && animPhase !== "entering";
         var manageable = members.filter(function (member) {
           return !member.readOnly;
         });
@@ -2187,13 +2276,14 @@ window.__ModuleLoader__.load({
         var allOn = manageable.length > 0 && enabledCount === manageable.length;
         var someOn = !allOn && enabledCount > 0;
         var ratio = manageable.length > 0 ? enabledCount / manageable.length : 0;
-        var shownMembers = open ? takeSlice(members) : [];
+        var shownMembers = shouldMountBody ? takeSlice(members) : [];
         return h(
           "section",
           {
             key: groupId,
             className: "pf-card",
-            "data-open": open ? "true" : "false",
+            "data-open": visualOpen ? "true" : "false",
+            "data-cascade": cascadeGroups[groupId] ? "true" : "false",
             "data-flash": flashCard === groupId ? "true" : "false",
           },
           h(
@@ -2268,15 +2358,15 @@ window.__ModuleLoader__.load({
             h(
               "div",
               { className: "pf-card-inner" },
-              !open
+              !shouldMountBody
                 ? null
                 : members.length === 0
                   ? h("div", { className: "pf-empty" }, emptyText)
                   : h(
                       "div",
                       { className: "pf-rows" },
-                      shownMembers.map(function (member) {
-                        return renderRow(member, currentFolderId);
+                      shownMembers.map(function (member, idx) {
+                        return renderRow(member, currentFolderId, idx);
                       })
                     )
             )
@@ -2451,9 +2541,17 @@ window.__ModuleLoader__.load({
       function renderUninstalled() {
         if (records.length === 0 || visibleRecords.length === 0) return null;
         var open = isOpen("__removed");
+        var animPhase = animGroups["__removed"] || "";
+        var shouldMountBody = open || animPhase === "leaving";
+        var visualOpen = open && animPhase !== "entering";
         return h(
           "section",
-          { key: "__removed", className: "pf-card", "data-open": open ? "true" : "false" },
+          {
+            key: "__removed",
+            className: "pf-card",
+            "data-open": visualOpen ? "true" : "false",
+            "data-cascade": cascadeGroups["__removed"] ? "true" : "false",
+          },
           h(
             "div",
             { className: "pf-card-head" },
@@ -2490,7 +2588,7 @@ window.__ModuleLoader__.load({
             h(
               "div",
               { className: "pf-card-inner" },
-              open ? h("div", { className: "pf-rows" }, takeSlice(visibleRecords).map(renderRecord)) : null
+              shouldMountBody ? h("div", { className: "pf-rows" }, takeSlice(visibleRecords).map(renderRecord)) : null
             )
           )
         );
@@ -3282,6 +3380,29 @@ window.__ModuleLoader__.load({
       var openState = useState(false);
       var open = openState[0];
       var setOpen = openState[1];
+      var closingState = useState(false);
+      var closing = closingState[0];
+      var setClosing = closingState[1];
+      var closeTimerRef = useRef(null);
+
+      function openDrawer() {
+        if (closeTimerRef.current) {
+          clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = null;
+        }
+        setClosing(false);
+        setOpen(true);
+      }
+
+      function closeDrawer() {
+        if (closing || !open) return;
+        setClosing(true);
+        closeTimerRef.current = setTimeout(function () {
+          closeTimerRef.current = null;
+          setClosing(false);
+          setOpen(false);
+        }, 210);
+      }
       var posState = useState(readLauncherPos);
       var pos = posState[0];
       var setPos = posState[1];
@@ -3380,7 +3501,7 @@ window.__ModuleLoader__.load({
         function () {
           if (!open) return undefined;
           var onKey = function (event) {
-            if (event.key === "Escape") setOpen(false);
+            if (event.key === "Escape") closeDrawer();
           };
           document.addEventListener("keydown", onKey, true);
           return function () {
@@ -3412,7 +3533,7 @@ window.__ModuleLoader__.load({
                 event.stopPropagation();
                 return;
               }
-              setOpen(true);
+              openDrawer();
             },
           },
           h("span", { style: { display: "inline-flex" }, "aria-hidden": true }, folderGlyph()),
@@ -3425,13 +3546,18 @@ window.__ModuleLoader__.load({
         null,
         h("div", {
           className: "pf-mask",
-          onClick: function () {
-            setOpen(false);
-          },
+          "data-closing": closing ? "true" : "false",
+          onClick: closeDrawer,
         }),
         h(
           "aside",
-          { className: "pf-drawer", role: "dialog", "aria-modal": "true", "aria-label": copy.title },
+          {
+            className: "pf-drawer",
+            "data-closing": closing ? "true" : "false",
+            role: "dialog",
+            "aria-modal": "true",
+            "aria-label": copy.title,
+          },
           h(
             "div",
             { className: "pf-drawer-head" },
@@ -3445,9 +3571,7 @@ window.__ModuleLoader__.load({
                 className: "pf-icon-btn",
                 title: copy.close,
                 "aria-label": copy.close,
-                onClick: function () {
-                  setOpen(false);
-                },
+                onClick: closeDrawer,
               },
               closeIcon()
             )
