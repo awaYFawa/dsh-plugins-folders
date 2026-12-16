@@ -696,10 +696,14 @@ window.__ModuleLoader__.load({
       ".pf-check::after{content:'';position:absolute;inset:0;background:no-repeat center/10px 10px url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.4 6.2 4.9 8.7 9.6 3.5' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");opacity:0;transform:scale(.55);transition:opacity .16s var(--pf-out),transform .24s var(--pf-spring)}",
       ".pf-check:checked::after{opacity:1;transform:scale(1)}",
       "body[data-ds-dark-theme] .pf-check:checked::after{filter:invert(1)}",
-      ".pf-art{flex:none;width:36px;height:36px;border:.5px solid var(--dsw-alias-border-l3,var(--dsw-alias-border-l1));border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-2);display:inline-flex;align-items:center;justify-content:center;overflow:hidden;transition:border-color .16s var(--pf-out)}",
+      ".pf-art{flex:none;width:36px;height:36px;border:.5px solid var(--dsw-alias-border-l3,var(--dsw-alias-border-l1));border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-2);display:inline-flex;align-items:center;justify-content:center;overflow:hidden;transition:border-color .16s var(--pf-out),box-shadow .18s var(--pf-out),background-color .18s var(--pf-out)}",
       ".pf-root .pf-row:hover .pf-art{border-color:var(--dsw-alias-border-l2)}",
       ".pf-art img{width:26px;height:26px;object-fit:contain;display:block}",
       ".pf-art svg{width:22px;height:22px;color:var(--dsw-alias-label-secondary)}",
+      ".pf-art[data-gen='true']{background:color-mix(in srgb,var(--pf-art-tint,#6366f1) 11%,var(--dsw-alias-bg-layer-2));border-color:color-mix(in srgb,var(--pf-art-tint,#6366f1) 28%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}",
+      ".pf-art[data-gen='true'] svg{width:20px;height:20px;color:var(--pf-art-tint,#6366f1);transition:transform .26s var(--pf-spring)}",
+      ".pf-root .pf-row:hover .pf-art[data-gen='true'] svg{transform:scale(1.08)}",
+      ".pf-root .pf-row:hover .pf-art[data-gen='true']{border-color:color-mix(in srgb,var(--pf-art-tint,#6366f1) 48%,transparent)}",
       ".pf-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}",
       ".pf-title-line{display:flex;align-items:center;gap:6px;min-width:0}",
       ".pf-title{font-size:12.5px;font-weight:500;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
@@ -793,6 +797,8 @@ window.__ModuleLoader__.load({
       "body[data-ds-dark-theme] .pf-root .pf-input,body[data-ds-dark-theme] .pf-root .pf-picker{background:#1d1f24;border:0;box-shadow:inset 0 0 0 .75px #2e313a}",
       "body[data-ds-dark-theme] .pf-root .pf-input:focus{box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary),0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 20%,transparent)}",
       "body[data-ds-dark-theme] .pf-art{background:#23262d;border:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),inset 0 0 0 .75px #323640}",
+      "body[data-ds-dark-theme] .pf-art[data-gen='true']{background:radial-gradient(circle at 28% 18%,color-mix(in srgb,var(--pf-art-tint,#6366f1) 20%,#23262d),color-mix(in srgb,var(--pf-art-tint,#6366f1) 9%,#1b1e25));border:0;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pf-art-tint,#6366f1) 24%,rgba(255,255,255,.08)),inset 0 0 0 .75px color-mix(in srgb,var(--pf-art-tint,#6366f1) 36%,#323640)}",
+      "body[data-ds-dark-theme] .pf-root .pf-row:hover .pf-art[data-gen='true']{box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pf-art-tint,#6366f1) 32%,rgba(255,255,255,.12)),inset 0 0 0 .75px color-mix(in srgb,var(--pf-art-tint,#6366f1) 56%,#3d4250)}",
       ".pf-count,.pf-ver,.pf-batch-count,.pf-search-count,.pf-sess-count{font-variant-numeric:tabular-nums}",
       ".pf-search-count{flex:none;font-size:11px;line-height:1.4;padding:3px 8px;border-radius:99px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}",
       ".pf-hl{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 28%,transparent);color:inherit;border-radius:3px;padding:0 2px}",
@@ -1118,14 +1124,232 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function defaultArt() {
-      return h(
-        "svg",
-        { viewBox: "0 0 24 24", "aria-hidden": true, fill: "none", stroke: "currentColor", strokeWidth: 1.5 },
-        h("path", { d: "M8 4.5h5.2L18 9.3v10.2H8z", strokeLinejoin: "round" }),
-        h("path", { d: "M13 4.5v5h5", strokeLinejoin: "round" }),
-        h("path", { d: "M5.5 7.5V19c0 .8.6 1.5 1.4 1.5h8.3", opacity: 0.45, strokeLinecap: "round" })
+    var SEMANTIC_ART_RULES = [
+      { id: "wechat", tint: "#10b981", re: /wxauto|wechat|微信/i },
+      { id: "chat", tint: "#38bdf8", re: /qqbot|\bqq\b|telegram|discord|slack|feishu|dingtalk|im channel|聊天|消息/i },
+      { id: "radar", tint: "#06b6d4", re: /price[-_ ]?radar|radar|比价|购物|京东|淘宝/i },
+      { id: "meter", tint: "#f59e0b", re: /cost|meter|balance|quota|billing|qianfan|token plan|费用|余额|计费|额度/i },
+      { id: "media", tint: "#d946ef", re: /media[-_ ]?gen|image|生图|画图|draw|paint|flux/i },
+      { id: "video", tint: "#f43f5e", re: /bili|douyin|video|ffmpeg|视频|弹幕|抖音|剪辑|转码/i },
+      { id: "search", tint: "#14b8a6", re: /search|searx|bing|duckduckgo|搜索/i },
+      { id: "shield", tint: "#f97316", re: /purge|guard|shield|security|backup|回滚|净化|备份/i },
+      { id: "input", tint: "#3b82f6", re: /better[-_ ]?input|\binput\b|prompt|markdown|editor|输入|提示词/i },
+      { id: "skin", tint: "#ec4899", re: /skin|theme|fantasy|glass|wallpaper|font|外观|皮肤|主题/i },
+      { id: "mem-provider", tint: "#6366f1", re: /mnemon-provider|hindsight|retaindb|byterover|honcho|openviking|supermemory|holographic|\bmem0\b/i },
+      { id: "mem-strategy", tint: "#a855f7", re: /mnemon-strategy|strategy|capture|three-tier|light-context|scoped|策略/i },
+      { id: "mem-skills", tint: "#2dd4bf", re: /source-skills|\bskills?\b|技能/i },
+      { id: "graph", tint: "#8b5cf6", re: /synapse|graph|mindmap|non-linear|拓扑|脑图/i },
+      { id: "memory", tint: "#818cf8", re: /mnemon|memory|context|documents|记忆|知识|文档/i },
+      { id: "mobile", tint: "#0ea5e9", re: /mobile|tailcat|tunnel|relay|remote|手机|隧道|远程/i },
+      { id: "desktop", tint: "#60a5fa", re: /windows|desktop|win32|automation|桌面|自动化/i },
+      { id: "settings", tint: "#94a3b8", re: /settings|config|slots|protocol|sdk|schema|paths|brand|cosmokit|设置|配置|协议/i },
+      { id: "model", tint: "#a78bfa", re: /free[-_ ]?model|\bmodel\b|\bllm\b|subagent|agent|claude|codex|gemini|模型|代理/i },
+      { id: "update", tint: "#22c55e", re: /update|upgrade|sync|market|更新|同步/i },
+      { id: "browser", tint: "#38bdf8", re: /browser|cdp|chrome|网页|浏览器/i },
+      { id: "audio", tint: "#fb7185", re: /audio|voice|tts|asr|speech|music|语音|音频/i },
+    ];
+    var FALLBACK_TINTS = ["#6366f1", "#38bdf8", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6"];
+
+    function hashTint(seed) {
+      var str = String(seed || "");
+      var acc = 0;
+      for (var i = 0; i < str.length; i += 1) acc = (acc * 31 + str.charCodeAt(i)) | 0;
+      return FALLBACK_TINTS[Math.abs(acc) % FALLBACK_TINTS.length];
+    }
+
+    function pickSemanticArt(item) {
+      var primary = [
+        item && item.name ? item.name : "",
+        item && item.title ? item.title : "",
+      ].join(" ");
+      for (var i = 0; i < SEMANTIC_ART_RULES.length; i += 1) {
+        if (SEMANTIC_ART_RULES[i].re.test(primary)) {
+          return { id: SEMANTIC_ART_RULES[i].id, tint: SEMANTIC_ART_RULES[i].tint };
+        }
+      }
+      var secondary = [
+        item && item.description ? item.description : "",
+        item && item.spec ? item.spec : "",
+      ].join(" ");
+      for (var j = 0; j < SEMANTIC_ART_RULES.length; j += 1) {
+        if (SEMANTIC_ART_RULES[j].re.test(secondary)) {
+          return { id: SEMANTIC_ART_RULES[j].id, tint: SEMANTIC_ART_RULES[j].tint };
+        }
+      }
+      return { id: "module", tint: hashTint(item && (item.name || item.title)) };
+    }
+
+    function semanticSvg(id) {
+      var base = {
+        viewBox: "0 0 24 24",
+        "aria-hidden": true,
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 1.65,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+      };
+      if (id === "wechat") {
+        return h("svg", base,
+          h("path", { d: "M4 10.2c0-3 2.8-5.4 6.3-5.4s6.3 2.4 6.3 5.4-2.8 5.4-6.3 5.4c-.9 0-1.8-.2-2.6-.5L5 16.4l.7-2.2C4.6 13.2 4 11.8 4 10.2z", fill: "currentColor", fillOpacity: 0.14 }),
+          h("path", { d: "M15.8 11.4c2.4.4 4.2 2.1 4.2 4.3 0 1.2-.5 2.3-1.4 3.1l.5 1.7-2-1c-.6.2-1.3.4-2 .4-2.1 0-3.9-1-4.6-2.5" }),
+          h("circle", { cx: 8.3, cy: 10, r: 0.9, fill: "currentColor", stroke: "none" }),
+          h("circle", { cx: 12.2, cy: 10, r: 0.9, fill: "currentColor", stroke: "none" })
+        );
+      }
+      if (id === "chat") {
+        return h("svg", base,
+          h("rect", { x: 4.5, y: 6.5, width: 15, height: 11, rx: 3.2, fill: "currentColor", fillOpacity: 0.14 }),
+          h("path", { d: "M12 6.5V4M9.5 11.8h.01M14.5 11.8h.01M9.2 14.6c.8.6 1.8.9 2.8.9s2-.3 2.8-.9" }),
+          h("circle", { cx: 12, cy: 3.4, r: 0.9, fill: "currentColor", stroke: "none" })
+        );
+      }
+      if (id === "radar") {
+        return h("svg", base,
+          h("circle", { cx: 12, cy: 12, r: 8.2, fill: "currentColor", fillOpacity: 0.1 }),
+          h("circle", { cx: 12, cy: 12, r: 4.6, opacity: 0.65 }),
+          h("path", { d: "M12 12l5.2-5.2" }),
+          h("circle", { cx: 12, cy: 12, r: 1.4, fill: "currentColor", stroke: "none" }),
+          h("circle", { cx: 16.8, cy: 7.2, r: 1.2, fill: "currentColor", stroke: "none" })
+        );
+      }
+      if (id === "meter") {
+        return h("svg", base,
+          h("path", { d: "M4.5 15.8a7.8 7.8 0 1 1 15 0", fill: "currentColor", fillOpacity: 0.12 }),
+          h("path", { d: "M12 14.5l3.6-4.2M7.8 18.2h8.4" }),
+          h("circle", { cx: 12, cy: 14.5, r: 1.5, fill: "currentColor", stroke: "none" })
+        );
+      }
+      if (id === "video") {
+        return h("svg", base,
+          h("rect", { x: 3.8, y: 5.5, width: 16.4, height: 13, rx: 3, fill: "currentColor", fillOpacity: 0.12 }),
+          h("path", { d: "M10.2 9.4l4.8 2.6-4.8 2.6z", fill: "currentColor", fillOpacity: 0.35 })
+        );
+      }
+      if (id === "media") {
+        return h("svg", base,
+          h("rect", { x: 4, y: 5, width: 16, height: 14, rx: 2.8, fill: "currentColor", fillOpacity: 0.12 }),
+          h("path", { d: "M5 16l4.2-4.2 3.2 3 2.3-2.1L19 16.5" }),
+          h("path", { d: "M15.8 7.8l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z", fill: "currentColor", stroke: "none" })
+        );
+      }
+      if (id === "search") {
+        return h("svg", base,
+          h("circle", { cx: 10.8, cy: 10.8, r: 6.2, fill: "currentColor", fillOpacity: 0.13 }),
+          h("path", { d: "M15.4 15.4L19.5 19.5M8.2 10.8h5.2M10.8 8.2c1.1 1.4 1.1 3.8 0 5.2" })
+        );
+      }
+      if (id === "input") {
+        return h("svg", base,
+          h("rect", { x: 3.8, y: 6.2, width: 16.4, height: 11.6, rx: 2.8, fill: "currentColor", fillOpacity: 0.12 }),
+          h("path", { d: "M7.5 10l2.2 2-2.2 2M12 14h4.2" }),
+          h("path", { d: "M16.5 4.2l.4 1 1 .4-1 .4-.4 1-.4-1-1-.4 1-.4z", fill: "currentColor", stroke: "none" })
+        );
+      }
+      if (id === "skin") {
+        return h("svg", base,
+          h("path", { d: "M12 4.2a7.8 7.8 0 1 0 0 15.6c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.4-.6-.4-1 0-.9.7-1.6 1.6-1.6h1.7c2 0 3.4-1.4 3.4-3.2 0-3.9-3.5-6.8-7.8-6.8z", fill: "currentColor", fillOpacity: 0.14 }),
+          h("circle", { cx: 8.5, cy: 10.5, r: 1, fill: "currentColor", stroke: "none" }),
+          h("circle", { cx: 11.5, cy: 8.2, r: 1, fill: "currentColor", stroke: "none" }),
+          h("circle", { cx: 15.2, cy: 9.8, r: 1, fill: "currentColor", stroke: "none" })
+        );
+      }
+      if (id === "shield") {
+        return h("svg", base,
+          h("path", { d: "M12 3.8l6.8 2.6v5.2c0 4.3-2.9 7.6-6.8 8.8-3.9-1.2-6.8-4.5-6.8-8.8V6.4z", fill: "currentColor", fillOpacity: 0.14 }),
+          h("path", { d: "M9.3 12.1l1.9 1.9 3.7-3.8" })
+        );
+      }
+      if (id === "graph") {
+        return h("svg", base,
+          h("path", { d: "M8.4 9.3l7.2 5.4M15.6 9.3l-7.2 5.4M12 6.8v10.4", opacity: 0.65 }),
+          h("circle", { cx: 7, cy: 8.2, r: 2.1, fill: "currentColor", fillOpacity: 0.2 }),
+          h("circle", { cx: 17, cy: 8.2, r: 2.1, fill: "currentColor", fillOpacity: 0.2 }),
+          h("circle", { cx: 7, cy: 15.8, r: 2.1, fill: "currentColor", fillOpacity: 0.2 }),
+          h("circle", { cx: 17, cy: 15.8, r: 2.1, fill: "currentColor", fillOpacity: 0.2 }),
+          h("circle", { cx: 12, cy: 12, r: 2.2, fill: "currentColor", fillOpacity: 0.35 })
+        );
+      }
+      if (id === "mem-provider") {
+        return h("svg", base,
+          h("ellipse", { cx: 12, cy: 6.5, rx: 6.5, ry: 2.4, fill: "currentColor", fillOpacity: 0.18 }),
+          h("path", { d: "M5.5 6.5v11c0 1.3 2.9 2.4 6.5 2.4s6.5-1.1 6.5-2.4v-11" }),
+          h("path", { d: "M5.5 12c0 1.3 2.9 2.4 6.5 2.4s6.5-1.1 6.5-2.4", opacity: 0.7 })
+        );
+      }
+      if (id === "mem-strategy") {
+        return h("svg", base,
+          h("path", { d: "M5 7.5h14M5 12h14M5 16.5h14", opacity: 0.55 }),
+          h("circle", { cx: 9.2, cy: 7.5, r: 2, fill: "currentColor", fillOpacity: 0.28 }),
+          h("circle", { cx: 15.2, cy: 12, r: 2, fill: "currentColor", fillOpacity: 0.28 }),
+          h("circle", { cx: 10.6, cy: 16.5, r: 2, fill: "currentColor", fillOpacity: 0.28 })
+        );
+      }
+      if (id === "mem-skills") {
+        return h("svg", base,
+          h("path", { d: "M12 4.2l2 4.8 4.8 2-4.8 2-2 4.8-2-4.8-4.8-2 4.8-2z", fill: "currentColor", fillOpacity: 0.18 }),
+          h("circle", { cx: 17.8, cy: 6.2, r: 1.1, fill: "currentColor", stroke: "none" })
+        );
+      }
+      if (id === "memory") {
+        return h("svg", base,
+          h("path", { d: "M12 4.5l7.5 4-7.5 4-7.5-4z", fill: "currentColor", fillOpacity: 0.18 }),
+          h("path", { d: "M4.5 12.2l7.5 4 7.5-4M4.5 15.8l7.5 4 7.5-4" })
+        );
+      }
+      if (id === "mobile") {
+        return h("svg", base,
+          h("rect", { x: 7.2, y: 3.8, width: 9.6, height: 16.4, rx: 2.2, fill: "currentColor", fillOpacity: 0.14 }),
+          h("path", { d: "M10.6 17.2h2.8M10.4 7.2h3.2" })
+        );
+      }
+      if (id === "desktop") {
+        return h("svg", base,
+          h("rect", { x: 4.2, y: 4.2, width: 6.8, height: 6.8, rx: 1.5, fill: "currentColor", fillOpacity: 0.18 }),
+          h("rect", { x: 13, y: 4.2, width: 6.8, height: 6.8, rx: 1.5, fill: "currentColor", fillOpacity: 0.12 }),
+          h("rect", { x: 4.2, y: 13, width: 6.8, height: 6.8, rx: 1.5, fill: "currentColor", fillOpacity: 0.12 }),
+          h("rect", { x: 13, y: 13, width: 6.8, height: 6.8, rx: 1.5, fill: "currentColor", fillOpacity: 0.24 })
+        );
+      }
+      if (id === "model") {
+        return h("svg", base,
+          h("path", { d: "M12 3.8l7 4v8.4l-7 4-7-4V7.8z", fill: "currentColor", fillOpacity: 0.14 }),
+          h("path", { d: "M12 8.2l1.1 2.7 2.7 1.1-2.7 1.1-1.1 2.7-1.1-2.7-2.7-1.1 2.7-1.1z", fill: "currentColor", stroke: "none" })
+        );
+      }
+      if (id === "update") {
+        return h("svg", base,
+          h("path", { d: "M18.6 9.5A7 7 0 0 0 6.5 7.4L5 9M5.4 14.5a7 7 0 0 0 12.1 2.1L19 15" }),
+          h("path", { d: "M5 5.6V9h3.4M19 18.4V15h-3.4" }),
+          h("circle", { cx: 12, cy: 12, r: 1.7, fill: "currentColor", fillOpacity: 0.3 })
+        );
+      }
+      if (id === "browser") {
+        return h("svg", base,
+          h("rect", { x: 3.8, y: 5, width: 16.4, height: 14, rx: 2.8, fill: "currentColor", fillOpacity: 0.12 }),
+          h("path", { d: "M4 9.2h16M7 7.1h.01M9.6 7.1h.01" }),
+          h("circle", { cx: 12, cy: 14.2, r: 2.3, opacity: 0.8 })
+        );
+      }
+      if (id === "audio") {
+        return h("svg", base,
+          h("path", { d: "M5.5 10v4M8.8 7.5v9M12 5.2v13.6M15.2 8.2v7.6M18.5 10.5v3" })
+        );
+      }
+      if (id === "settings") {
+        return h("svg", base,
+          h("path", { d: "M12 4.2l6.6 3.8v8L12 19.8 5.4 16V8z", fill: "currentColor", fillOpacity: 0.14 }),
+          h("circle", { cx: 12, cy: 12, r: 2.6 })
+        );
+      }
+      return h("svg", base,
+        h("path", { d: "M12 4.2l6.8 3.9v7.8L12 19.8l-6.8-3.9V8.1z", fill: "currentColor", fillOpacity: 0.14 }),
+        h("path", { d: "M12 12l6.8-3.9M12 12v7.8M12 12L5.2 8.1", opacity: 0.72 })
       );
+    }
+
+    function defaultArt(item) {
+      return semanticSvg(pickSemanticArt(item).id);
     }
 
     function assign(target) {
@@ -2402,25 +2626,40 @@ window.__ModuleLoader__.load({
         return copy.unclassified;
       }
 
-      function artwork(item) {
+      function artworkTile(item) {
         if (item.icon && badIcons[item.name] !== true) {
-          return h("img", {
-            src: item.icon,
-            alt: "",
-            loading: "lazy",
-            decoding: "async",
-            draggable: false,
-            onError: function () {
-              setBadIcons(function (previous) {
-                if (previous[item.name] === true) return previous;
-                var next = assign({}, previous);
-                next[item.name] = true;
-                return next;
-              });
-            },
-          });
+          return h(
+            "span",
+            { className: "pf-art", "aria-hidden": true },
+            h("img", {
+              src: item.icon,
+              alt: "",
+              loading: "lazy",
+              decoding: "async",
+              draggable: false,
+              onError: function () {
+                setBadIcons(function (previous) {
+                  if (previous[item.name] === true) return previous;
+                  var next = assign({}, previous);
+                  next[item.name] = true;
+                  return next;
+                });
+              },
+            })
+          );
         }
-        return defaultArt();
+        var spec = pickSemanticArt(item);
+        return h(
+          "span",
+          {
+            className: "pf-art",
+            "data-gen": "true",
+            "data-art-kind": spec.id,
+            style: { "--pf-art-tint": spec.tint },
+            "aria-hidden": true,
+          },
+          semanticSvg(spec.id)
+        );
       }
 
       function highlightText(source) {
@@ -2467,7 +2706,7 @@ window.__ModuleLoader__.load({
               toggleSelect(item.name);
             },
           }),
-          h("span", { className: "pf-art", "aria-hidden": true }, artwork(item)),
+          artworkTile(item),
           h(
             "div",
             { className: "pf-main" },
@@ -2792,11 +3031,7 @@ window.__ModuleLoader__.load({
         return h(
           "div",
           { key: record.name, className: "pf-row" },
-          h(
-            "span",
-            { className: "pf-art", "aria-hidden": true },
-            record.icon ? h("img", { src: record.icon, alt: "", draggable: false }) : defaultArt()
-          ),
+          artworkTile(record),
           h(
             "div",
             { className: "pf-main" },
