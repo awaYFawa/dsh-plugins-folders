@@ -30,7 +30,25 @@ window.__ModuleLoader__.load({
 
     var STORAGE_KEY = "dsh.plugins-folders.v1";
     var RECORD_KEY = "dsh.plugins-folders.uninstalled.v1";
+    var MOTION_KEY = "dsh.plugins-folders.motion.v1";
     var SELF = "@dsh-user/dsh-plugins-folders";
+
+    function readMotionMode() {
+      try {
+        return window.localStorage.getItem(MOTION_KEY) === "reduce" ? "reduce" : "full";
+      } catch (e) {
+        return "full";
+      }
+    }
+
+    function isReducedMotion(mode) {
+      if (mode === "reduce") return true;
+      try {
+        return document.documentElement && document.documentElement.classList.contains("uim-rm");
+      } catch (e) {
+        return false;
+      }
+    }
 
     // ── 文案 ──────────────────────────────────────────────────────────
     var DICT = {
@@ -110,6 +128,9 @@ window.__ModuleLoader__.load({
         restartTagSub: "子对话",
         restartTagRunning: "运行中",
         restartTagIdle: "闲置",
+        motionFull: "流畅动效",
+        motionReduce: "减弱动效",
+        motionTip: "切换物理弹簧动效 / 减弱动效（不依赖 Windows 窗口动画开关）",
       },
       en: {
         launcher: "Plugin folders",
@@ -158,6 +179,9 @@ window.__ModuleLoader__.load({
         undoMove: "Moved",
         undo: "Undo",
         undoDone: "Undone",
+        motionFull: "Motion",
+        motionReduce: "Reduced",
+        motionTip: "Toggle spring motion / reduced motion",
         uninstall: "Uninstall plugin",
         uninstallAsk: "Uninstall",
         uninstallHint: "Uninstalling cannot be undone here",
@@ -573,22 +597,22 @@ window.__ModuleLoader__.load({
 
     // ── 样式（注入 document.head）────────────────────────────────────
     var CSS = [
-      ".pf-launcher{position:fixed;right:20px;bottom:20px;z-index:70;pointer-events:auto;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);border-radius:999px;padding:8px 14px 8px 12px;font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;cursor:grab;touch-action:none;user-select:none;box-shadow:0 6px 20px rgba(0,0,0,.16);transition:background-color .2s ease,transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease}",
+      ".pf-launcher{position:fixed;right:20px;bottom:20px;z-index:70;pointer-events:auto;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);border-radius:999px;padding:8px 14px 8px 12px;font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;cursor:grab;touch-action:none;user-select:none;box-shadow:0 6px 20px rgba(0,0,0,.16);transition:background-color .2s var(--pf-out),transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s var(--pf-out)}",
       ".pf-launcher:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--dsw-alias-bg-overlay));transform:translateY(-1px);box-shadow:0 10px 26px rgba(0,0,0,.2)}",
       ".pf-launcher:active{transform:translateY(0) scale(.98)}",
       ".pf-launcher svg{color:var(--dsw-alias-brand-primary);flex:none}",
-      ".pf-mask{position:fixed;inset:0;z-index:75;pointer-events:auto;background:rgba(0,0,0,.26);animation:pf-fade-in .26s ease}",
+      ".pf-mask{position:fixed;inset:0;z-index:75;pointer-events:auto;background:rgba(0,0,0,.26);animation:pf-fade-in .26s var(--pf-out)}",
       "@keyframes pf-fade-in{from{opacity:0}to{opacity:1}}",
       ".pf-drawer{position:fixed;top:0;right:0;bottom:0;z-index:76;pointer-events:auto;width:min(430px,94vw);display:flex;flex-direction:column;background:var(--dsw-alias-bg-overlay);border-left:1px solid var(--dsw-alias-border-l1);box-shadow:-18px 0 48px rgba(0,0,0,.2);will-change:transform;animation:pf-drawer-in .26s cubic-bezier(.22,1,.36,1)}",
       "@keyframes pf-drawer-in{from{opacity:0;transform:translateX(44px)}to{opacity:1;transform:none}}",
       ".pf-drawer-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--dsw-alias-border-l1)}",
       ".pf-drawer-head svg{color:var(--dsw-alias-brand-primary);flex:none}",
       ".pf-drawer-title{font-size:14px;font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      ".pf-icon-btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary);border-radius:8px;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:background-color .16s ease,color .16s ease}",
+      ".pf-icon-btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary);border-radius:8px;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:background-color .16s var(--pf-out),color .16s var(--pf-out)}",
       ".pf-icon-btn:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);color:var(--dsw-alias-label-primary)}",
       ".pf-icon-btn:disabled{opacity:.45;cursor:default}",
       ".pf-restart{position:relative;flex:none;margin-left:-4px}",
-      ".pf-restart-btn{appearance:none;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);border-radius:8px;padding:4px 9px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:background-color .16s ease,border-color .16s ease,transform .12s ease}",
+      ".pf-restart-btn{appearance:none;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);border-radius:8px;padding:4px 9px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:background-color .16s var(--pf-out),border-color .16s var(--pf-out),transform .12s var(--pf-out)}",
       ".pf-restart-btn:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent);border-color:var(--dsw-alias-brand-primary)}",
       ".pf-restart-btn:active{transform:scale(.97)}",
       ".pf-restart-btn:disabled{opacity:.6;cursor:default}",
@@ -600,7 +624,7 @@ window.__ModuleLoader__.load({
       ".pf-restart-cancel{appearance:none;border-radius:7px;padding:4px 10px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap}",
       ".pf-restart-cancel{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary)}",
       ".pf-restart-cancel:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}",
-      ".pf-restart-dock{position:absolute;right:16px;bottom:16px;z-index:20;pointer-events:auto;animation:pf-fade-in .24s ease}",
+      ".pf-restart-dock{position:absolute;right:16px;bottom:16px;z-index:20;pointer-events:auto;animation:pf-fade-in .24s var(--pf-out)}",
       ".pf-restart-dock .pf-restart-btn{border-radius:999px;padding:9px 15px 9px 12px;font-size:12px;font-weight:500;background:var(--dsw-alias-bg-overlay);box-shadow:0 6px 20px rgba(0,0,0,.18)}",
       ".pf-restart-dock .pf-restart-btn:hover{box-shadow:0 10px 26px rgba(0,0,0,.22)}",
       ".pf-restart-dock .pf-restart-pop{top:auto;right:0;bottom:calc(100% + 10px);width:320px;max-width:calc(100vw - 48px)}",
@@ -625,51 +649,51 @@ window.__ModuleLoader__.load({
       ".pf-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}",
       ".pf-head-text{display:flex;flex-direction:column;gap:4px;min-width:160px;flex:1 1 180px}",
       ".pf-sub{font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}",
-      ".pf-root .pf-btn{appearance:none;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);border-radius:8px;padding:5px 11px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:background-color .16s ease,border-color .16s ease,transform .12s ease}",
+      ".pf-root .pf-btn{appearance:none;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);border-radius:8px;padding:5px 11px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:background-color .16s var(--pf-out),border-color .16s var(--pf-out),transform .12s var(--pf-out)}",
       ".pf-root .pf-btn:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);border-color:var(--dsw-alias-border-l2)}",
       ".pf-root .pf-btn:active{transform:scale(.97)}",
       ".pf-root .pf-btn:disabled{opacity:.45;cursor:default}",
-      ".pf-root .pf-btn-primary{appearance:none;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground,#fff);border-radius:8px;padding:5px 12px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:filter .16s ease,transform .12s ease}",
+      ".pf-root .pf-btn-primary{appearance:none;border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground,#fff);border-radius:8px;padding:5px 12px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:filter .16s var(--pf-out),transform .12s var(--pf-out)}",
       ".pf-root .pf-btn-primary:hover{filter:brightness(1.1)}",
       ".pf-root .pf-btn-primary:active{transform:scale(.97)}",
       ".pf-root .pf-btn-primary:disabled{opacity:.5;cursor:default;filter:none}",
-      ".pf-root .pf-btn-danger{appearance:none;border:1px solid var(--dsw-alias-state-error-primary);background:transparent;color:var(--dsw-alias-state-error-primary);border-radius:8px;padding:5px 11px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:background-color .16s ease,transform .12s ease}",
+      ".pf-root .pf-btn-danger{appearance:none;border:1px solid var(--dsw-alias-state-error-primary);background:transparent;color:var(--dsw-alias-state-error-primary);border-radius:8px;padding:5px 11px;font-size:12px;line-height:1.4;cursor:pointer;white-space:nowrap;transition:background-color .16s var(--pf-out),transform .12s var(--pf-out)}",
       ".pf-root .pf-btn-danger:hover{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent)}",
-      ".pf-root .pf-input{appearance:none;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-radius:8px;padding:5px 9px;font-size:12px;line-height:1.5;outline:none;min-width:0;transition:border-color .16s ease,box-shadow .16s ease}",
+      ".pf-root .pf-input{appearance:none;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-radius:8px;padding:5px 9px;font-size:12px;line-height:1.5;outline:none;min-width:0;transition:border-color .16s var(--pf-out),box-shadow .16s var(--pf-out)}",
       ".pf-root .pf-input:focus{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent)}",
       ".pf-topbar{position:sticky;top:-12px;z-index:7;margin:0 -14px;padding:10px 14px 8px;display:flex;flex-direction:column;gap:8px;background:var(--dsw-alias-bg-overlay);box-shadow:0 10px 14px -12px rgba(0,0,0,.4)}",
-      ".pf-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,var(--dsw-alias-bg-layer-1));border-radius:10px;animation:pf-fade-in .22s ease}",
+      ".pf-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,var(--dsw-alias-bg-layer-1));border-radius:10px;animation:pf-fade-in .22s var(--pf-out)}",
       ".pf-confirm-text{font-size:12px;line-height:1.5;flex:1 1 160px}",
-      ".pf-undo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:10px;animation:pf-fade-in .22s ease}",
+      ".pf-undo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:10px;animation:pf-fade-in .22s var(--pf-out)}",
       ".pf-undo-text{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary);flex:1 1 140px}",
       ".pf-search{display:flex;align-items:center;gap:6px}",
       ".pf-search-input{flex:1 1 auto;padding:6px 10px;font-size:12px}",
       ".pf-search-input::-webkit-search-cancel-button{display:none}",
-      ".pf-batch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:10px;animation:pf-fade-in .22s ease}",
+      ".pf-batch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:10px;animation:pf-fade-in .22s var(--pf-out)}",
       ".pf-batch-count{font-size:12px;font-weight:600;margin-right:2px}",
       ".pf-notice{font-size:12px;line-height:1.5;color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);border-radius:8px;padding:7px 9px}",
-      ".pf-root .pf-card{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:12px;padding:4px 10px 6px;transition:border-color .2s ease}",
+      ".pf-root .pf-card{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:12px;padding:4px 10px 6px;transition:border-color .2s var(--pf-out)}",
       ".pf-root .pf-card:hover{border-color:var(--dsw-alias-border-l2)}",
-      ".pf-root .pf-card-head{display:flex;align-items:center;gap:6px;padding:7px 4px;user-select:none;border-radius:8px;transition:background-color .16s ease}",
+      ".pf-root .pf-card-head{display:flex;align-items:center;gap:6px;padding:7px 4px;user-select:none;border-radius:8px;transition:background-color .16s var(--pf-out)}",
       ".pf-root .pf-card-head:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}",
       ".pf-caret{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;color:var(--dsw-alias-label-secondary);transition:transform .3s cubic-bezier(.22,1,.36,1);flex:none}",
       ".pf-root .pf-card[data-open='true'] .pf-caret{transform:rotate(90deg)}",
       ".pf-folder{display:inline-flex;color:var(--dsw-alias-brand-primary);flex:none}",
       ".pf-card-title{font-size:13px;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".pf-count{font-size:11px;color:var(--dsw-alias-label-secondary);flex:none}",
-      ".pf-card-body{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .34s cubic-bezier(.22,1,.36,1),opacity .24s ease}",
+      ".pf-card-body{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .34s cubic-bezier(.22,1,.36,1),opacity .24s var(--pf-out)}",
       ".pf-root .pf-card[data-open='true'] .pf-card-body{grid-template-rows:1fr;opacity:1}",
       ".pf-card-inner{overflow:hidden;min-height:0;transition:transform .34s cubic-bezier(.22,1,.36,1)}",
       ".pf-root .pf-card[data-open='true'] .pf-card-inner{transform:none}",
       ".pf-root .pf-card[data-open='false'] .pf-card-inner{transform:translateY(-6px)}",
       ".pf-rows{display:flex;flex-direction:column;gap:2px;padding:2px 0 4px}",
-      ".pf-row{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 6px;border-radius:10px;background:transparent;content-visibility:auto;contain-intrinsic-size:auto 52px;transition:background-color .18s ease}",
+      ".pf-row{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 6px;border-radius:10px;background:transparent;content-visibility:auto;contain-intrinsic-size:auto 52px;transition:background-color .18s var(--pf-out)}",
       ".pf-root .pf-row:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}",
-      ".pf-check{appearance:none;flex:none;width:15px;height:15px;margin:0;border:1px solid var(--dsw-alias-border-l2);border-radius:4px;background:transparent;cursor:pointer;position:relative;transition:background-color .14s ease,border-color .14s ease}",
+      ".pf-check{appearance:none;flex:none;width:15px;height:15px;margin:0;border:1px solid var(--dsw-alias-border-l2);border-radius:4px;background:transparent;cursor:pointer;position:relative;transition:background-color .14s var(--pf-out),border-color .14s var(--pf-out)}",
       ".pf-check:hover{border-color:var(--dsw-alias-brand-primary)}",
       ".pf-check:checked{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}",
       ".pf-check:checked::after{content:'';position:absolute;left:4px;top:1px;width:5px;height:9px;border:solid var(--dsw-alias-label-primary-foreground,#fff);border-width:0 2px 2px 0;transform:rotate(45deg)}",
-      ".pf-art{flex:none;width:36px;height:36px;border:.5px solid var(--dsw-alias-border-l3,var(--dsw-alias-border-l1));border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-2);display:inline-flex;align-items:center;justify-content:center;overflow:hidden;transition:border-color .16s ease}",
+      ".pf-art{flex:none;width:36px;height:36px;border:.5px solid var(--dsw-alias-border-l3,var(--dsw-alias-border-l1));border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-2);display:inline-flex;align-items:center;justify-content:center;overflow:hidden;transition:border-color .16s var(--pf-out)}",
       ".pf-root .pf-row:hover .pf-art{border-color:var(--dsw-alias-border-l2)}",
       ".pf-art img{width:26px;height:26px;object-fit:contain;display:block}",
       ".pf-art svg{width:22px;height:22px;color:var(--dsw-alias-label-secondary)}",
@@ -684,18 +708,18 @@ window.__ModuleLoader__.load({
       ".pf-switch[aria-checked='true']::after{transform:translateX(15px)}",
       ".pf-switch:hover{filter:brightness(1.05)}",
       ".pf-switch:disabled{opacity:.45;cursor:default}",
-      ".pf-group-check{flex:none;width:18px;height:18px;padding:0;border:1.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 42%,transparent);border-radius:5px;background:transparent;position:relative;cursor:pointer;transition:border-color .18s ease,background-color .18s ease}",
+      ".pf-group-check{flex:none;width:18px;height:18px;padding:0;border:1.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 42%,transparent);border-radius:5px;background:transparent;position:relative;cursor:pointer;transition:border-color .18s var(--pf-out),background-color .18s var(--pf-out)}",
       ".pf-group-check:hover{border-color:var(--dsw-alias-brand-primary)}",
       ".pf-group-check::after{content:'';position:absolute;left:50%;top:50%;width:10px;height:10px;border-radius:3px;background:var(--dsw-alias-brand-primary);transform:translate(-50%,-50%) scale(0);transition:transform .16s cubic-bezier(.22,1,.36,1)}",
       ".pf-group-check[data-state='some']::after{transform:translate(-50%,-50%) scale(1)}",
       ".pf-group-check[data-state='all']{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}",
       ".pf-group-check[data-state='all']::after{width:10px;height:5px;border-radius:0;background:transparent;border-left:2px solid var(--dsw-alias-label-primary-foreground,#fff);border-bottom:2px solid var(--dsw-alias-label-primary-foreground,#fff);transform:translate(-50%,-60%) rotate(-45deg) scale(1)}",
       ".pf-group-check:disabled{opacity:.45;cursor:default}",
-      ".pf-root .pf-picker{appearance:none;display:inline-flex;align-items:center;gap:5px;justify-content:space-between;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:8px;padding:4px 7px;font-size:11px;line-height:1.5;max-width:104px;cursor:pointer;outline:none;transition:background-color .16s ease,border-color .16s ease}",
+      ".pf-root .pf-picker{appearance:none;display:inline-flex;align-items:center;gap:5px;justify-content:space-between;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:8px;padding:4px 7px;font-size:11px;line-height:1.5;max-width:104px;cursor:pointer;outline:none;transition:background-color .16s var(--pf-out),border-color .16s var(--pf-out)}",
       ".pf-root .pf-picker:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);border-color:var(--dsw-alias-border-l2)}",
       ".pf-root .pf-picker[data-open='true']{border-color:var(--dsw-alias-brand-primary)}",
       ".pf-picker-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      ".pf-picker-caret{display:inline-flex;color:var(--dsw-alias-label-secondary);flex:none;transition:transform .18s ease}",
+      ".pf-picker-caret{display:inline-flex;color:var(--dsw-alias-label-secondary);flex:none;transition:transform .18s var(--pf-out)}",
       ".pf-root .pf-picker[data-open='true'][data-placement='up'] .pf-picker-caret{transform:rotate(180deg)}",
       ".pf-root .pf-picker[data-open='true'][data-placement='down'] .pf-picker-caret{transform:rotate(0deg)}",
       ".pf-menu{position:fixed;z-index:90;transform-origin:top center;animation:pf-menu-in .22s cubic-bezier(.34,1.25,.64,1)}",
@@ -707,7 +731,7 @@ window.__ModuleLoader__.load({
       ".pf-option-danger:hover{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent)}",
       ".pf-option:disabled{opacity:.5;cursor:default}",
       ".pf-menu-inner{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-overlay);border-radius:10px;padding:4px;box-shadow:0 12px 32px rgba(0,0,0,.22);max-height:260px;overflow:auto}",
-      ".pf-option{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;text-align:left;border:0;background:transparent;color:var(--dsw-alias-label-primary);border-radius:8px;padding:7px 9px;font-size:12px;line-height:1.5;cursor:pointer;transition:background-color .14s ease}",
+      ".pf-option{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;text-align:left;border:0;background:transparent;color:var(--dsw-alias-label-primary);border-radius:8px;padding:7px 9px;font-size:12px;line-height:1.5;cursor:pointer;transition:background-color .14s var(--pf-out)}",
       ".pf-option:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent)}",
       ".pf-option[data-current='true']{font-weight:600}",
       ".pf-option[data-current='true']::after{content:'';margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary)}",
@@ -721,53 +745,88 @@ window.__ModuleLoader__.load({
       "body[data-ds-dark-theme] .pf-launcher,body[data-ds-dark-theme] .pf-restart-dock .pf-restart-btn,body[data-ds-dark-theme] .pf-restart-pop,body[data-ds-dark-theme] .pf-menu-inner{background:var(--dsw-alias-bg-layer-2)}",
       // 深色下 brand 是近白，滑块再用 switch-thumb 的灰只有 2:1，开状态改反色更清楚
       "body[data-ds-dark-theme] .pf-switch[aria-checked='true']::after{background:var(--dsw-alias-label-primary-foreground,#0f1115)}",
-      // ── DawnUI 精密仪器视觉 Token、毛玻璃、微交互与降级规范 ──
-      ":root{--pf-out:cubic-bezier(.2,.8,.2,1);--pf-spring:cubic-bezier(.34,1.56,.64,1)}",
-      ".pf-launcher,.pf-drawer,.pf-menu-inner,.pf-restart-pop{backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px)}",
-      "body[data-ds-dark-theme] .pf-drawer{background:rgba(18,18,18,.92);border-left:0;box-shadow:inset 1px 0 0 #272727,-18px 0 48px rgba(0,0,0,.42)}",
-      "body[data-ds-dark-theme] .pf-topbar{background:rgba(18,18,18,.94)}",
-      "body[data-ds-dark-theme] .pf-root .pf-card{background:#171717;border:0;box-shadow:inset 0 0 0 .75px #272727}",
-      "body[data-ds-dark-theme] .pf-root .pf-card:hover{box-shadow:inset 0 0 0 .75px #343434}",
-      "body[data-ds-dark-theme] .pf-root .pf-input,body[data-ds-dark-theme] .pf-root .pf-picker{background:#1d1d1d;border:0;box-shadow:inset 0 0 0 .75px #2e2e2e}",
-      "body[data-ds-dark-theme] .pf-root .pf-input:focus{box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary),0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent)}",
-      "body[data-ds-dark-theme] .pf-art{background:#252525;border:0;box-shadow:inset 0 0 0 .75px #343434}",
+      // ── DawnUI 精密仪器视觉 Token、毛玻璃、物理弹簧与降级规范 ──
+      ":root{--pf-out:cubic-bezier(.2,.8,.2,1);--pf-io:cubic-bezier(.6,0,.2,1);--pf-spring:cubic-bezier(.34,1.56,.64,1);--pf-spring-soft:cubic-bezier(.22,1.24,.36,1);--pf-snap:cubic-bezier(.16,1,.3,1)}",
+      ".pf-launcher,.pf-drawer,.pf-menu-inner,.pf-restart-pop{backdrop-filter:saturate(1.5) blur(18px);-webkit-backdrop-filter:saturate(1.5) blur(18px)}",
+      ".pf-mask{background:rgba(0,0,0,.34);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:pf-fade-in .26s var(--pf-out)}",
+      ".pf-drawer{width:min(448px,94vw);animation:pf-drawer-in .36s var(--pf-snap)}",
+      "@keyframes pf-drawer-in{from{opacity:0;transform:translateX(52px) scale(.985)}to{opacity:1;transform:none}}",
+      "@keyframes pf-drawer-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(44px) scale(.988)}}",
+      "@keyframes pf-fade-out{from{opacity:1}to{opacity:0}}",
+      "@keyframes pf-card-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}",
+      "@keyframes pf-card-impact{0%{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-brand-primary) 65%,transparent),0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent)}100%{box-shadow:inset 0 0 0 .75px #343740,0 6px 20px rgba(0,0,0,.18)}}",
+      "@keyframes pf-row-in{0%{opacity:0;transform:translateY(-10px) translateX(-4px) scale(.975)}68%{opacity:1;transform:translateY(1.5px) scale(1.003)}100%{opacity:1;transform:none}}",
+      "@keyframes pf-switch-ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,transparent)}100%{box-shadow:0 0 0 7px transparent}}",
+      "@keyframes pf-check-pop{0%{transform:scale(.82)}55%{transform:scale(1.14)}100%{transform:scale(1)}}",
+      "body[data-ds-dark-theme] .pf-drawer{background:rgba(17,18,20,.93);border-left:0;box-shadow:inset 1px 0 0 rgba(255,255,255,.07),-22px 0 56px rgba(0,0,0,.52)}",
+      "body[data-ds-dark-theme] .pf-drawer-head{border-bottom:0;box-shadow:inset 0 -1px 0 rgba(255,255,255,.06);background:linear-gradient(180deg,rgba(255,255,255,.025),transparent)}",
+      "body[data-ds-dark-theme] .pf-topbar{background:rgba(17,18,20,.95)}",
+      ".pf-drawer-head{padding:12px 16px;gap:8px}",
+      ".pf-head-pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent);box-shadow:inset 0 0 0 .75px color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}",
+      ".pf-head-dot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#22c55e);box-shadow:0 0 6px color-mix(in srgb,var(--dsw-alias-state-success-primary,#22c55e) 70%,transparent)}",
+      ".pf-motion-btn{appearance:none;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:0;border-radius:999px;font-size:11px;font-weight:500;cursor:pointer;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent);box-shadow:inset 0 0 0 .75px color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent);transition:background-color .18s var(--pf-out),color .18s var(--pf-out),transform .16s var(--pf-spring),box-shadow .18s var(--pf-out)}",
+      ".pf-motion-btn:hover{color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 11%,transparent)}",
+      ".pf-motion-btn:active{transform:scale(.94)}",
+      ".pf-motion-btn[data-active='true']{color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent);box-shadow:inset 0 0 0 .75px color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent)}",
+      ".pf-search-wrap{position:relative;flex:1 1 auto;display:flex;align-items:center;min-width:0}",
+      ".pf-search-icon{position:absolute;left:10px;pointer-events:none;display:inline-flex;color:var(--dsw-alias-label-secondary);opacity:.72}",
+      ".pf-search-input{width:100%;padding:7px 10px 7px 30px;font-size:12px;border-radius:10px}",
+      ".pf-root .pf-card{border-radius:13px;padding:5px 10px 6px;transition:border-color .22s var(--pf-out),box-shadow .26s var(--pf-out),background-color .22s var(--pf-out),transform .22s var(--pf-spring);animation:pf-card-in .32s var(--pf-snap) both;animation-delay:calc(var(--pf-ci,0) * 22ms)}",
+      "body[data-ds-dark-theme] .pf-root .pf-card{background:#17181b;border:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),inset 0 0 0 .75px #272930}",
+      "body[data-ds-dark-theme] .pf-root .pf-card:hover{background:#1a1c20;box-shadow:inset 0 1px 0 rgba(255,255,255,.055),inset 0 0 0 .75px #353842}",
+      "body[data-ds-dark-theme] .pf-root .pf-card[data-open='true']{background:#191b1f;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),inset 0 0 0 .75px color-mix(in srgb,var(--dsw-alias-brand-primary) 28%,#2f323b),0 8px 24px rgba(0,0,0,.22)}",
+      ".pf-root .pf-card[data-impact='open']{animation:pf-card-impact .34s var(--pf-out)}",
+      ".pf-root .pf-card-head{padding:7px 6px;border-radius:9px;transition:background-color .18s var(--pf-out),transform .14s var(--pf-spring)}",
+      ".pf-root .pf-card-head:active{transform:scale(.988)}",
+      ".pf-count{font-size:10.5px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent);color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}",
+      "body[data-ds-dark-theme] .pf-root .pf-input,body[data-ds-dark-theme] .pf-root .pf-picker{background:#1d1f24;border:0;box-shadow:inset 0 0 0 .75px #2e313a}",
+      "body[data-ds-dark-theme] .pf-root .pf-input:focus{box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary),0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 20%,transparent)}",
+      "body[data-ds-dark-theme] .pf-art{background:#23262d;border:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),inset 0 0 0 .75px #323640}",
       ".pf-count,.pf-ver,.pf-batch-count,.pf-search-count,.pf-sess-count{font-variant-numeric:tabular-nums}",
-      ".pf-search-count{flex:none;font-size:11px;line-height:1.4;padding:2px 7px;border-radius:99px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}",
-      ".pf-hl{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 26%,transparent);color:inherit;border-radius:3px;padding:0 2px}",
-      ".pf-group-check{overflow:hidden}",
-      ".pf-group-check::before{content:'';position:absolute;inset:0;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent);transform-origin:bottom center;transform:scaleY(var(--pf-ratio,0));transition:transform .28s var(--pf-spring)}",
+      ".pf-search-count{flex:none;font-size:11px;line-height:1.4;padding:3px 8px;border-radius:99px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}",
+      ".pf-hl{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 28%,transparent);color:inherit;border-radius:3px;padding:0 2px}",
+      ".pf-group-check{overflow:hidden;transition:border-color .18s var(--pf-out),background-color .18s var(--pf-out),transform .16s var(--pf-spring)}",
+      ".pf-group-check:active{transform:scale(.88)}",
+      ".pf-group-check[data-state='all'],.pf-group-check[data-state='some']{animation:pf-check-pop .26s var(--pf-spring)}",
+      ".pf-group-check::before{content:'';position:absolute;inset:0;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent);transform-origin:bottom center;transform:scaleY(var(--pf-ratio,0));transition:transform .3s var(--pf-spring)}",
       ".pf-group-check[data-state='all']::before,.pf-group-check[data-state='none']::before{transform:scaleY(0)}",
-      "@keyframes pf-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-2px)}55%{transform:translateX(2px)}80%{transform:translateX(-1.5px)}}",
-      "@keyframes pf-flash-bg{0%{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent)}100%{background:transparent}}",
+      "@keyframes pf-shake{0%,100%{transform:translateX(0)}22%{transform:translateX(-3px)}52%{transform:translateX(3px)}78%{transform:translateX(-1.5px)}}",
+      "@keyframes pf-flash-bg{0%{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 18%,transparent)}100%{background:transparent}}",
       "@keyframes pf-spin{to{transform:rotate(360deg)}}",
-      ".pf-row[data-flash='true']{animation:pf-flash-bg .5s var(--pf-out)}",
-      ".pf-card[data-flash='true'] .pf-card-head{animation:pf-flash-bg .5s var(--pf-out)}",
-      ".pf-row[data-error='true']{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-error-primary,#e5484d) 9%,transparent) 0 6px,transparent 6px 12px);animation:pf-shake .34s var(--pf-out)}",
+      ".pf-row[data-flash='true']{animation:pf-flash-bg .52s var(--pf-out)}",
+      ".pf-card[data-flash='true'] .pf-card-head{animation:pf-flash-bg .52s var(--pf-out)}",
+      ".pf-row[data-error='true']{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-error-primary,#e5484d) 10%,transparent) 0 6px,transparent 6px 12px);animation:pf-shake .34s var(--pf-out)}",
       ".pf-row-status{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:11px;line-height:1.3}",
-      ".pf-spinner{width:11px;height:11px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent);border-top-color:var(--dsw-alias-brand-primary);animation:pf-spin .65s linear infinite;flex:none}",
-      ".pf-saved-badge{color:var(--dsw-alias-state-success-primary,#22c55e);font-weight:600;font-size:11px;animation:pf-fade-in .18s var(--pf-out)}",
+      ".pf-spinner{width:11px;height:11px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent);border-top-color:var(--dsw-alias-brand-primary);animation:pf-spin .78s cubic-bezier(.55,.15,.45,.85) infinite;flex:none}",
+      ".pf-saved-badge{color:var(--dsw-alias-state-success-primary,#22c55e);font-weight:600;font-size:11px;animation:pf-fade-in .2s var(--pf-spring)}",
       "body:not([data-ds-dark-theme]) .pf-saved-badge{color:#166534}",
       ".pf-row-err{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11px;color:var(--dsw-alias-state-error-primary,#e5484d)}",
       "body:not([data-ds-dark-theme]) .pf-row-err{color:#b91c1c}",
       ".pf-retry-link{appearance:none;border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer;padding:0;font-size:11px;font-weight:600}",
       ".pf-root .pf-input[data-invalid='true']{box-shadow:inset 0 0 0 1px var(--dsw-alias-state-error-primary,#e5484d);border-color:var(--dsw-alias-state-error-primary,#e5484d);animation:pf-shake .3s var(--pf-out)}",
-      // ── DawnUI 阻尼弹簧微动效：分组展开/收起、子行级联滑入、抽屉退出、开关按压弹性 ──
-      "@keyframes pf-fade-out{from{opacity:1}to{opacity:0}}",
-      "@keyframes pf-drawer-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(36px)}}",
-      "@keyframes pf-row-in{from{opacity:0;transform:translateY(-6px) scale(.985)}to{opacity:1;transform:none}}",
-      ".pf-mask[data-closing='true']{animation:pf-fade-out .2s var(--pf-out) forwards;pointer-events:none}",
-      ".pf-drawer[data-closing='true']{animation:pf-drawer-out .22s var(--pf-out) forwards;pointer-events:none}",
-      ".pf-caret{transition:transform .32s var(--pf-spring)}",
-      ".pf-card-body{transition:grid-template-rows .32s var(--pf-out),opacity .24s var(--pf-out)}",
-      ".pf-card-inner{transition:transform .32s var(--pf-out)}",
-      ".pf-card[data-open='true'][data-cascade='true'] .pf-row{animation:pf-row-in .28s var(--pf-out) both;animation-delay:calc(var(--pf-i,0) * 18ms)}",
-      ".pf-switch::after{transition:transform .26s var(--pf-spring),width .16s var(--pf-out)}",
-      ".pf-switch:not(:disabled):active::after{width:17px}",
-      ".pf-switch[aria-checked='true']:not(:disabled):active::after{transform:translateX(12px)}",
-      ".pf-group-check::after{transition:transform .22s var(--pf-spring)}",
-      ".pf-menu{animation:pf-menu-in .22s var(--pf-spring)}",
-      "@media (prefers-reduced-motion:reduce){.pf-launcher,.pf-mask,.pf-drawer,.pf-card,.pf-card-body,.pf-card-inner,.pf-caret,.pf-row,.pf-switch,.pf-switch::after,.pf-group-check::before,.pf-group-check::after,.pf-menu,.pf-spinner,.pf-saved-badge{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}",
-      "html.uim-rm .pf-launcher,html.uim-rm .pf-mask,html.uim-rm .pf-drawer,html.uim-rm .pf-card,html.uim-rm .pf-card-body,html.uim-rm .pf-card-inner,html.uim-rm .pf-caret,html.uim-rm .pf-row,html.uim-rm .pf-switch,html.uim-rm .pf-switch::after,html.uim-rm .pf-group-check::before,html.uim-rm .pf-group-check::after,html.uim-rm .pf-menu,html.uim-rm .pf-spinner,html.uim-rm .pf-saved-badge{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}",
+      // ── 物理弹簧容器 + DawnUI 树形分支轨 + 错峰入场 + 冲击帧 ──
+      ".pf-mask[data-closing='true']{animation:pf-fade-out .22s var(--pf-out) forwards;pointer-events:none}",
+      ".pf-drawer[data-closing='true']{animation:pf-drawer-out .24s var(--pf-io) forwards;pointer-events:none}",
+      ".pf-caret{transition:transform .36s var(--pf-spring),color .18s var(--pf-out)}",
+      ".pf-root .pf-card[data-open='true'] .pf-caret{transform:rotate(90deg);color:var(--dsw-alias-brand-primary)}",
+      ".pf-spring-body{display:block;overflow:hidden;contain:layout style;will-change:height,opacity}",
+      ".pf-spring-inner{display:block;padding-top:2px}",
+      ".pf-rows{position:relative;display:flex;flex-direction:column;gap:3px;padding:3px 0 5px 14px}",
+      ".pf-rows::before{content:'';position:absolute;left:6px;top:2px;bottom:14px;width:1px;border-radius:1px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,var(--dsw-alias-border-l2));transform-origin:top center;transform:scaleY(var(--pf-branch-p,1));opacity:.85}",
+      ".pf-row{position:relative;padding:8px 8px;border-radius:10px;transition:background-color .18s var(--pf-out),transform .18s var(--pf-spring),box-shadow .18s var(--pf-out)}",
+      ".pf-row::before{content:'';position:absolute;left:-8px;top:50%;width:7px;height:1px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 26%,var(--dsw-alias-border-l2));opacity:.75;transform-origin:left center;transform:scaleX(var(--pf-branch-p,1))}",
+      ".pf-root .pf-row:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);transform:translateX(2px)}",
+      ".pf-row[data-enabled='true'] .pf-art{box-shadow:inset 0 0 0 .75px color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent)}",
+      ".pf-card[data-open='true'][data-cascade='true'] .pf-row{animation:pf-row-in .36s var(--pf-spring-soft) both;animation-delay:calc(var(--pf-i,0) * 24ms)}",
+      ".pf-switch{transition:background-color .22s var(--pf-out),filter .16s var(--pf-out)}",
+      ".pf-switch::after{transition:transform .28s var(--pf-spring),width .16s var(--pf-out)}",
+      ".pf-switch:not(:disabled):active::after{width:18px}",
+      ".pf-switch[aria-checked='true']:not(:disabled):active::after{transform:translateX(11px)}",
+      ".pf-switch[data-impact='true']{animation:pf-switch-ring .36s var(--pf-out)}",
+      ".pf-group-check::after{transition:transform .26s var(--pf-spring)}",
+      ".pf-menu{animation:pf-menu-in .24s var(--pf-spring)}",
+      // 显式减弱动效（DawnUI html.uim-rm 或抽屉顶部动效开关；不被 Windows MinAnimate=0 误杀）
+      "html.uim-rm .pf-launcher,html.uim-rm .pf-mask,html.uim-rm .pf-drawer,html.uim-rm .pf-card,html.uim-rm .pf-spring-body,html.uim-rm .pf-caret,html.uim-rm .pf-row,html.uim-rm .pf-rows::before,html.uim-rm .pf-row::before,html.uim-rm .pf-switch,html.uim-rm .pf-switch::after,html.uim-rm .pf-group-check,html.uim-rm .pf-group-check::before,html.uim-rm .pf-group-check::after,html.uim-rm .pf-menu,html.uim-rm .pf-spinner,html.uim-rm .pf-saved-badge,.pf-drawer[data-motion='reduce'],.pf-drawer[data-motion='reduce'] *,.pf-drawer[data-motion='reduce'] *::before,.pf-drawer[data-motion='reduce'] *::after,.pf-mask[data-motion='reduce']{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}",
     ].join("");
 
     // ── 图标 ──────────────────────────────────────────────────────────
@@ -825,6 +884,211 @@ window.__ModuleLoader__.load({
         h("path", {
           d: "M6 2h4l.6 1H13v1.4H3V3h2.4L6 2Zm-1.6 4h7.2l-.5 7.2a1 1 0 0 1-1 .8H5.9a1 1 0 0 1-1-.8L4.4 6Z",
         })
+      );
+    }
+
+    function searchIcon() {
+      return h(
+        "svg",
+        { viewBox: "0 0 16 16", width: 13, height: 13, "aria-hidden": true, fill: "none", stroke: "currentColor", strokeWidth: 1.6 },
+        h("circle", { cx: 7, cy: 7, r: 4.5 }),
+        h("path", { d: "M10.4 10.4 13.6 13.6", strokeLinecap: "round" })
+      );
+    }
+
+    function motionIcon() {
+      return h(
+        "svg",
+        { viewBox: "0 0 16 16", width: 11, height: 11, "aria-hidden": true, fill: "none", stroke: "currentColor", strokeWidth: 1.5 },
+        h("path", { d: "M2 10.5c1.6-4.8 3.2-4.8 4.8 0s3.2 4.8 4.8 0c.7-2.1 1.5-3.2 2.4-3.2", strokeLinecap: "round" })
+      );
+    }
+
+    // ── DawnUI 可重定向物理阻尼弹簧（移植自 dawnui/lib/set-07/kit.js） ──
+    function createSpring(initial, response, damping) {
+      var TAU = Math.PI * 2;
+      var s = { v: initial, t: initial, vel: 0, k: 0, c: 0 };
+      s.tune = function (r, d) {
+        s.k = Math.pow(TAU / r, 2);
+        s.c = (2 * d * TAU) / r;
+        return s;
+      };
+      s.to = function (target) {
+        s.t = target;
+        return s;
+      };
+      s.jump = function (val) {
+        s.v = val;
+        s.t = val;
+        s.vel = 0;
+        return s;
+      };
+      s.step = function (dt) {
+        if (s.v === s.t && s.vel === 0) return s.v;
+        var n = Math.max(1, Math.ceil(dt * 240));
+        var hStep = dt / n;
+        for (var i = 0; i < n; i += 1) {
+          s.vel += (-s.k * (s.v - s.t) - s.c * s.vel) * hStep;
+          s.v += s.vel * hStep;
+        }
+        if (Math.abs(s.v - s.t) < 0.5 && Math.abs(s.vel) < 4) {
+          s.v = s.t;
+          s.vel = 0;
+        }
+        return s.v;
+      };
+      s.rest = function () {
+        return s.v === s.t && s.vel === 0;
+      };
+      return s.tune(response || 0.34, damping || 0.78);
+    }
+
+    /**
+     * 可中断物理弹簧折叠容器：
+     * - 折叠态不挂载子节点（首屏 0 隐藏 DOM）
+     * - 展开用 240Hz 子步阻尼弹簧驱动 height + opacity + 树形分支轨 --pf-branch-p
+     * - 收起保留当前高度与速度反向收敛，到达 0 后卸载子节点
+     */
+    function SpringFolderBody(props) {
+      var open = props.open;
+      var reduced = props.reduced;
+      var mountedState = useState(open);
+      var mounted = mountedState[0];
+      var setMounted = mountedState[1];
+      var bodyRef = useRef(null);
+      var innerRef = useRef(null);
+      var springRef = useRef(null);
+      var rafRef = useRef(0);
+      var initialOpenRef = useRef(open);
+      var prevOpenRef = useRef(open);
+
+      if (open && !mounted) {
+        setMounted(true);
+      }
+
+      useLayoutEffect(
+        function () {
+          var body = bodyRef.current;
+          var inner = innerRef.current;
+          var wasOpen = prevOpenRef.current;
+          prevOpenRef.current = open;
+          if (!body) return undefined;
+          if (rafRef.current) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = 0;
+          }
+
+          // 首次挂载且默认展开：直接自然高度，零重排开销
+          if (open && wasOpen && initialOpenRef.current && !springRef.current) {
+            body.style.height = "auto";
+            body.style.opacity = "1";
+            body.style.overflow = "visible";
+            body.style.setProperty("--pf-branch-p", "1");
+            return undefined;
+          }
+          initialOpenRef.current = false;
+
+          if (reduced) {
+            if (open) {
+              body.style.height = "auto";
+              body.style.opacity = "1";
+              body.style.overflow = "visible";
+              body.style.setProperty("--pf-branch-p", "1");
+            } else {
+              body.style.height = "0px";
+              body.style.opacity = "0";
+              body.style.overflow = "hidden";
+              body.style.setProperty("--pf-branch-p", "0");
+              setMounted(false);
+            }
+            return undefined;
+          }
+
+          var measured = inner ? inner.scrollHeight : 0;
+          var currentH = body.offsetHeight;
+          if (!springRef.current) {
+            springRef.current = createSpring(open ? 0 : measured, 0.34, 0.78);
+          }
+          var sp = springRef.current;
+
+          if (open) {
+            // 展开：若从收起态首次打开，强制从 0px 起步；若中途反转，保留当前位置与速度
+            if (!wasOpen && sp.rest()) {
+              sp.jump(0);
+            }
+            sp.tune(0.34, 0.76).to(measured);
+            body.style.overflow = "hidden";
+            body.style.height = Math.max(0, sp.v).toFixed(2) + "px";
+            body.style.opacity = sp.v <= 1 ? "0" : body.style.opacity;
+            body.style.setProperty("--pf-branch-p", sp.v <= 1 ? "0" : "1");
+          } else {
+            if (sp.rest()) {
+              sp.jump(currentH > 0 ? currentH : measured);
+            }
+            sp.tune(0.24, 0.9).to(0);
+            body.style.overflow = "hidden";
+          }
+
+          var refTarget = Math.max(1, open ? measured : Math.max(currentH, measured, 1));
+          var lastTs = performance.now();
+
+          function tick(ts) {
+            var dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+            lastTs = ts;
+            // 若展开期间内部列表分片补齐导致内容增高，自动追踪最新高度
+            if (open && innerRef.current) {
+              var latestH = innerRef.current.scrollHeight;
+              if (latestH > 0 && Math.abs(latestH - sp.t) > 2) {
+                sp.to(latestH);
+                refTarget = Math.max(1, latestH);
+              }
+            }
+            var val = sp.step(dt);
+            var clamped = Math.max(0, val);
+            var prog = Math.max(0, Math.min(1, clamped / refTarget));
+            if (bodyRef.current) {
+              bodyRef.current.style.height = clamped.toFixed(2) + "px";
+              bodyRef.current.style.opacity = Math.min(1, prog * 1.35).toFixed(3);
+              bodyRef.current.style.setProperty("--pf-branch-p", prog.toFixed(3));
+            }
+            if (!sp.rest()) {
+              rafRef.current = requestAnimationFrame(tick);
+            } else {
+              rafRef.current = 0;
+              if (open) {
+                if (bodyRef.current) {
+                  bodyRef.current.style.height = "auto";
+                  bodyRef.current.style.opacity = "1";
+                  bodyRef.current.style.overflow = "visible";
+                  bodyRef.current.style.setProperty("--pf-branch-p", "1");
+                }
+              } else {
+                if (bodyRef.current) {
+                  bodyRef.current.style.height = "0px";
+                  bodyRef.current.style.opacity = "0";
+                  bodyRef.current.style.setProperty("--pf-branch-p", "0");
+                }
+                setMounted(false);
+              }
+            }
+          }
+
+          rafRef.current = requestAnimationFrame(tick);
+          return function () {
+            if (rafRef.current) {
+              cancelAnimationFrame(rafRef.current);
+              rafRef.current = 0;
+            }
+          };
+        },
+        [open, mounted, reduced]
+      );
+
+      if (!mounted && !open) return null;
+      return h(
+        "div",
+        { ref: bodyRef, className: "pf-spring-body" },
+        h("div", { ref: innerRef, className: "pf-spring-inner" }, props.children)
       );
     }
 
@@ -940,11 +1204,24 @@ window.__ModuleLoader__.load({
     }
 
     // ── 分组面板（抽屉内容）──────────────────────────────────────────
-    function FoldersPanel() {
+    function FoldersPanel(props) {
       var copy = text();
       var scanState = useState(getInitialScan);
       var scan = scanState[0];
       var setScan = scanState[1];
+      var onSummary = props && props.onSummary;
+      useEffect(
+        function () {
+          if (typeof onSummary !== "function") return;
+          var total = scan.items ? scan.items.length : 0;
+          var enabled = 0;
+          for (var i = 0; i < total; i += 1) {
+            if (scan.items[i].enabled === true) enabled += 1;
+          }
+          onSummary({ enabled: enabled, total: total });
+        },
+        [scan.items, onSummary]
+      );
       var budgetState = useState(FIRST_FRAME_ROWS);
       var renderBudget = budgetState[0];
       var setRenderBudget = budgetState[1];
@@ -961,13 +1238,16 @@ window.__ModuleLoader__.load({
       var collapsed = collapsedState[0];
       var setCollapsed = collapsedState[1];
 
-      var animGroupsState = useState({});
-      var animGroups = animGroupsState[0];
-      var setAnimGroups = animGroupsState[1];
       var animTimersRef = useRef({});
       var cascadeGroupsState = useState({});
       var cascadeGroups = cascadeGroupsState[0];
       var setCascadeGroups = cascadeGroupsState[1];
+      var impactGroupState = useState({});
+      var impactGroup = impactGroupState[0];
+      var setImpactGroup = impactGroupState[1];
+      var impactSwitchState = useState({});
+      var impactSwitch = impactSwitchState[0];
+      var setImpactSwitch = impactSwitchState[1];
 
       var badIconsState = useState({});
       var badIcons = badIconsState[0];
@@ -1577,6 +1857,20 @@ window.__ModuleLoader__.load({
 
       function toggleOne(item) {
         if (item.readOnly || scan.readOnly) return;
+        setImpactSwitch(function (prev) {
+          var next = assign({}, prev);
+          next[item.name] = true;
+          return next;
+        });
+        setTimeout(function () {
+          if (!aliveRef.current) return;
+          setImpactSwitch(function (prev) {
+            if (!prev[item.name]) return prev;
+            var next = assign({}, prev);
+            delete next[item.name];
+            return next;
+          });
+        }, 380);
         applyBatch([item.name], !item.enabled);
       }
 
@@ -1654,61 +1948,33 @@ window.__ModuleLoader__.load({
           next[groupId] = nextOpen;
           return next;
         });
+        setImpactGroup(function (prev) {
+          var next = assign({}, prev);
+          next[groupId] = nextOpen ? "open" : "close";
+          return next;
+        });
         if (nextOpen) {
-          // 两帧展开：先在 0fr 挂载 DOM，下一帧翻为 data-open=true 触发完整高度过渡与子行级联滑入
-          setAnimGroups(function (prev) {
-            var next = assign({}, prev);
-            next[groupId] = "entering";
-            return next;
-          });
           setCascadeGroups(function (prev) {
             var next = assign({}, prev);
             next[groupId] = true;
             return next;
           });
-          var raf =
-            typeof window.requestAnimationFrame === "function"
-              ? window.requestAnimationFrame
-              : function (cb) {
-                  return setTimeout(cb, 16);
-                };
-          raf(function () {
-            raf(function () {
-              if (!aliveRef.current) return;
-              setAnimGroups(function (prev) {
-                if (prev[groupId] !== "entering") return prev;
-                var next = assign({}, prev);
-                delete next[groupId];
-                return next;
-              });
-            });
-          });
-          animTimersRef.current[groupId] = setTimeout(function () {
-            if (!aliveRef.current) return;
-            setCascadeGroups(function (prev) {
-              if (!prev[groupId]) return prev;
-              var next = assign({}, prev);
-              delete next[groupId];
-              return next;
-            });
-          }, 520);
-        } else {
-          // 收起：保留 DOM 播放 290ms 折叠动画后再卸载，避免瞬断
-          setAnimGroups(function (prev) {
+        }
+        animTimersRef.current[groupId] = setTimeout(function () {
+          if (!aliveRef.current) return;
+          setImpactGroup(function (prev) {
+            if (!prev[groupId]) return prev;
             var next = assign({}, prev);
-            next[groupId] = "leaving";
+            delete next[groupId];
             return next;
           });
-          animTimersRef.current[groupId] = setTimeout(function () {
-            if (!aliveRef.current) return;
-            setAnimGroups(function (prev) {
-              if (prev[groupId] !== "leaving") return prev;
-              var next = assign({}, prev);
-              delete next[groupId];
-              return next;
-            });
-          }, 290);
-        }
+          setCascadeGroups(function (prev) {
+            if (!prev[groupId]) return prev;
+            var next = assign({}, prev);
+            delete next[groupId];
+            return next;
+          });
+        }, 560);
       }
 
       /** 卡片上长按 320ms 进入拖动；行内按钮/输入框/开关不触发。 */
@@ -2157,6 +2423,7 @@ window.__ModuleLoader__.load({
             key: item.name,
             className: "pf-row",
             style: { "--pf-i": String(cascadeIdx) },
+            "data-enabled": item.enabled ? "true" : "false",
             "data-flash": saved ? "true" : "false",
             "data-error": rowErr ? "true" : "false",
             title: copy.manageRow,
@@ -2215,6 +2482,7 @@ window.__ModuleLoader__.load({
             className: "pf-switch",
             role: "switch",
             "aria-checked": item.enabled ? "true" : "false",
+            "data-impact": impactSwitch[item.name] ? "true" : "false",
             disabled: locked || pending,
             title: locked ? copy.readOnly : pending ? copy.busy : item.enabled ? copy.disable : copy.enable,
             "aria-label": (item.enabled ? copy.disable : copy.enable) + " · " + item.title,
@@ -2261,11 +2529,11 @@ window.__ModuleLoader__.load({
         return slice;
       }
 
+      var cardOrder = 0;
+
       function renderGroup(groupId, name, members, actions, emptyText, currentFolderId) {
         var open = isOpen(groupId);
-        var animPhase = animGroups[groupId] || "";
-        var shouldMountBody = open || animPhase === "leaving";
-        var visualOpen = open && animPhase !== "entering";
+        var reducedMotion = isReducedMotion(props && props.motionMode);
         var manageable = members.filter(function (member) {
           return !member.readOnly;
         });
@@ -2276,14 +2544,18 @@ window.__ModuleLoader__.load({
         var allOn = manageable.length > 0 && enabledCount === manageable.length;
         var someOn = !allOn && enabledCount > 0;
         var ratio = manageable.length > 0 ? enabledCount / manageable.length : 0;
-        var shownMembers = shouldMountBody ? takeSlice(members) : [];
+        var shownMembers = open ? takeSlice(members) : [];
+        var ci = Math.min(cardOrder, 6);
+        cardOrder += 1;
         return h(
           "section",
           {
             key: groupId,
             className: "pf-card",
-            "data-open": visualOpen ? "true" : "false",
+            style: { "--pf-ci": String(ci) },
+            "data-open": open ? "true" : "false",
             "data-cascade": cascadeGroups[groupId] ? "true" : "false",
+            "data-impact": impactGroup[groupId] || "",
             "data-flash": flashCard === groupId ? "true" : "false",
           },
           h(
@@ -2353,23 +2625,17 @@ window.__ModuleLoader__.load({
               : null
           ),
           h(
-            "div",
-            { className: "pf-card-body" },
-            h(
-              "div",
-              { className: "pf-card-inner" },
-              !shouldMountBody
-                ? null
-                : members.length === 0
-                  ? h("div", { className: "pf-empty" }, emptyText)
-                  : h(
-                      "div",
-                      { className: "pf-rows" },
-                      shownMembers.map(function (member, idx) {
-                        return renderRow(member, currentFolderId, idx);
-                      })
-                    )
-            )
+            SpringFolderBody,
+            { open: open, reduced: reducedMotion },
+            members.length === 0
+              ? h("div", { className: "pf-empty" }, emptyText)
+              : h(
+                  "div",
+                  { className: "pf-rows" },
+                  (open ? shownMembers : members.slice(0, 20)).map(function (member, idx) {
+                    return renderRow(member, currentFolderId, idx);
+                  })
+                )
           )
         );
       }
@@ -2541,16 +2807,18 @@ window.__ModuleLoader__.load({
       function renderUninstalled() {
         if (records.length === 0 || visibleRecords.length === 0) return null;
         var open = isOpen("__removed");
-        var animPhase = animGroups["__removed"] || "";
-        var shouldMountBody = open || animPhase === "leaving";
-        var visualOpen = open && animPhase !== "entering";
+        var reducedMotion = isReducedMotion(props && props.motionMode);
+        var ci = Math.min(cardOrder, 6);
+        cardOrder += 1;
         return h(
           "section",
           {
             key: "__removed",
             className: "pf-card",
-            "data-open": visualOpen ? "true" : "false",
+            style: { "--pf-ci": String(ci) },
+            "data-open": open ? "true" : "false",
             "data-cascade": cascadeGroups["__removed"] ? "true" : "false",
+            "data-impact": impactGroup["__removed"] || "",
           },
           h(
             "div",
@@ -2583,13 +2851,9 @@ window.__ModuleLoader__.load({
             h("span", { className: "pf-count" }, visibleRecords.length + " " + copy.count)
           ),
           h(
-            "div",
-            { className: "pf-card-body" },
-            h(
-              "div",
-              { className: "pf-card-inner" },
-              shouldMountBody ? h("div", { className: "pf-rows" }, takeSlice(visibleRecords).map(renderRecord)) : null
-            )
+            SpringFolderBody,
+            { open: open, reduced: reducedMotion },
+            h("div", { className: "pf-rows" }, (open ? takeSlice(visibleRecords) : visibleRecords.slice(0, 20)).map(renderRecord))
           )
         );
       }
@@ -2947,19 +3211,24 @@ window.__ModuleLoader__.load({
         h(
           "div",
           { className: "pf-search" },
-          h("input", {
-            className: "pf-input pf-search-input",
-            type: "search",
-            value: query,
-            placeholder: copy.searchPlaceholder,
-            "aria-label": copy.searchPlaceholder,
-            onChange: function (event) {
-              setQuery(event.target.value);
-            },
-            onKeyDown: function (event) {
-              if (event.key === "Escape") setQuery("");
-            },
-          }),
+          h(
+            "div",
+            { className: "pf-search-wrap" },
+            h("span", { className: "pf-search-icon", "aria-hidden": true }, searchIcon()),
+            h("input", {
+              className: "pf-input pf-search-input",
+              type: "search",
+              value: query,
+              placeholder: copy.searchPlaceholder,
+              "aria-label": copy.searchPlaceholder,
+              onChange: function (event) {
+                setQuery(event.target.value);
+              },
+              onKeyDown: function (event) {
+                if (event.key === "Escape") setQuery("");
+              },
+            })
+          ),
           searching
             ? h("span", { className: "pf-search-count" }, visibleCount + "/" + scan.items.length)
             : null,
@@ -3383,7 +3652,23 @@ window.__ModuleLoader__.load({
       var closingState = useState(false);
       var closing = closingState[0];
       var setClosing = closingState[1];
+      var motionState = useState(readMotionMode);
+      var motionMode = motionState[0];
+      var setMotionMode = motionState[1];
+      var summaryState = useState(null);
+      var summary = summaryState[0];
+      var setSummary = summaryState[1];
       var closeTimerRef = useRef(null);
+
+      function toggleMotionMode() {
+        var next = motionMode === "reduce" ? "full" : "reduce";
+        setMotionMode(next);
+        try {
+          window.localStorage.setItem(MOTION_KEY, next);
+        } catch (e) {
+          /* ignore */
+        }
+      }
 
       function openDrawer() {
         if (closeTimerRef.current) {
@@ -3547,6 +3832,7 @@ window.__ModuleLoader__.load({
         h("div", {
           className: "pf-mask",
           "data-closing": closing ? "true" : "false",
+          "data-motion": motionMode,
           onClick: closeDrawer,
         }),
         h(
@@ -3554,6 +3840,7 @@ window.__ModuleLoader__.load({
           {
             className: "pf-drawer",
             "data-closing": closing ? "true" : "false",
+            "data-motion": motionMode,
             role: "dialog",
             "aria-modal": "true",
             "aria-label": copy.title,
@@ -3563,7 +3850,28 @@ window.__ModuleLoader__.load({
             { className: "pf-drawer-head" },
             h("span", { style: { display: "inline-flex" }, "aria-hidden": true }, folderGlyph()),
             h("span", { className: "pf-drawer-title" }, copy.title),
+            summary && summary.total > 0
+              ? h(
+                  "span",
+                  { className: "pf-head-pill", title: copy.enabled },
+                  h("span", { className: "pf-head-dot", "aria-hidden": true }),
+                  summary.enabled + "/" + summary.total
+                )
+              : null,
             h("span", { style: { flex: "1 1 auto" } }),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "pf-motion-btn",
+                "data-active": motionMode === "full" ? "true" : "false",
+                title: copy.motionTip,
+                "aria-pressed": motionMode === "full" ? "true" : "false",
+                onClick: toggleMotionMode,
+              },
+              motionIcon(),
+              h("span", null, motionMode === "full" ? copy.motionFull : copy.motionReduce)
+            ),
             h(
               "button",
               {
@@ -3576,7 +3884,7 @@ window.__ModuleLoader__.load({
               closeIcon()
             )
           ),
-          h("div", { className: "pf-drawer-body" }, h(FoldersPanel, null)),
+          h("div", { className: "pf-drawer-body" }, h(FoldersPanel, { motionMode: motionMode, onSummary: setSummary })),
           h(RestartDock, null)
         )
       );
