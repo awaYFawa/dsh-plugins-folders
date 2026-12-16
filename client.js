@@ -721,6 +721,38 @@ window.__ModuleLoader__.load({
       "body[data-ds-dark-theme] .pf-launcher,body[data-ds-dark-theme] .pf-restart-dock .pf-restart-btn,body[data-ds-dark-theme] .pf-restart-pop,body[data-ds-dark-theme] .pf-menu-inner{background:var(--dsw-alias-bg-layer-2)}",
       // 深色下 brand 是近白，滑块再用 switch-thumb 的灰只有 2:1，开状态改反色更清楚
       "body[data-ds-dark-theme] .pf-switch[aria-checked='true']::after{background:var(--dsw-alias-label-primary-foreground,#0f1115)}",
+      // ── DawnUI 精密仪器视觉 Token、毛玻璃、微交互与降级规范 ──
+      ":root{--pf-out:cubic-bezier(.2,.8,.2,1);--pf-spring:cubic-bezier(.34,1.56,.64,1)}",
+      ".pf-launcher,.pf-drawer,.pf-menu-inner,.pf-restart-pop{backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px)}",
+      "body[data-ds-dark-theme] .pf-drawer{background:rgba(18,18,18,.92);border-left:0;box-shadow:inset 1px 0 0 #272727,-18px 0 48px rgba(0,0,0,.42)}",
+      "body[data-ds-dark-theme] .pf-topbar{background:rgba(18,18,18,.94)}",
+      "body[data-ds-dark-theme] .pf-root .pf-card{background:#171717;border:0;box-shadow:inset 0 0 0 .75px #272727}",
+      "body[data-ds-dark-theme] .pf-root .pf-card:hover{box-shadow:inset 0 0 0 .75px #343434}",
+      "body[data-ds-dark-theme] .pf-root .pf-input,body[data-ds-dark-theme] .pf-root .pf-picker{background:#1d1d1d;border:0;box-shadow:inset 0 0 0 .75px #2e2e2e}",
+      "body[data-ds-dark-theme] .pf-root .pf-input:focus{box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary),0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent)}",
+      "body[data-ds-dark-theme] .pf-art{background:#252525;border:0;box-shadow:inset 0 0 0 .75px #343434}",
+      ".pf-count,.pf-ver,.pf-batch-count,.pf-search-count,.pf-sess-count{font-variant-numeric:tabular-nums}",
+      ".pf-search-count{flex:none;font-size:11px;line-height:1.4;padding:2px 7px;border-radius:99px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}",
+      ".pf-hl{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 26%,transparent);color:inherit;border-radius:3px;padding:0 2px}",
+      ".pf-group-check{overflow:hidden}",
+      ".pf-group-check::before{content:'';position:absolute;inset:0;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent);transform-origin:bottom center;transform:scaleY(var(--pf-ratio,0));transition:transform .28s var(--pf-spring)}",
+      ".pf-group-check[data-state='all']::before,.pf-group-check[data-state='none']::before{transform:scaleY(0)}",
+      "@keyframes pf-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-2px)}55%{transform:translateX(2px)}80%{transform:translateX(-1.5px)}}",
+      "@keyframes pf-flash-bg{0%{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent)}100%{background:transparent}}",
+      "@keyframes pf-spin{to{transform:rotate(360deg)}}",
+      ".pf-row[data-flash='true']{animation:pf-flash-bg .5s var(--pf-out)}",
+      ".pf-card[data-flash='true'] .pf-card-head{animation:pf-flash-bg .5s var(--pf-out)}",
+      ".pf-row[data-error='true']{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-error-primary,#e5484d) 9%,transparent) 0 6px,transparent 6px 12px);animation:pf-shake .34s var(--pf-out)}",
+      ".pf-row-status{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:11px;line-height:1.3}",
+      ".pf-spinner{width:11px;height:11px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent);border-top-color:var(--dsw-alias-brand-primary);animation:pf-spin .65s linear infinite;flex:none}",
+      ".pf-saved-badge{color:var(--dsw-alias-state-success-primary,#22c55e);font-weight:600;font-size:11px;animation:pf-fade-in .18s var(--pf-out)}",
+      "body:not([data-ds-dark-theme]) .pf-saved-badge{color:#166534}",
+      ".pf-row-err{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11px;color:var(--dsw-alias-state-error-primary,#e5484d)}",
+      "body:not([data-ds-dark-theme]) .pf-row-err{color:#b91c1c}",
+      ".pf-retry-link{appearance:none;border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer;padding:0;font-size:11px;font-weight:600}",
+      ".pf-root .pf-input[data-invalid='true']{box-shadow:inset 0 0 0 1px var(--dsw-alias-state-error-primary,#e5484d);border-color:var(--dsw-alias-state-error-primary,#e5484d);animation:pf-shake .3s var(--pf-out)}",
+      "@media (prefers-reduced-motion:reduce){.pf-launcher,.pf-mask,.pf-drawer,.pf-card,.pf-card-body,.pf-card-inner,.pf-caret,.pf-row,.pf-switch,.pf-switch::after,.pf-group-check::before,.pf-group-check::after,.pf-menu,.pf-spinner,.pf-saved-badge{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}",
+      "html.uim-rm .pf-launcher,html.uim-rm .pf-mask,html.uim-rm .pf-drawer,html.uim-rm .pf-card,html.uim-rm .pf-card-body,html.uim-rm .pf-card-inner,html.uim-rm .pf-caret,html.uim-rm .pf-row,html.uim-rm .pf-switch,html.uim-rm .pf-switch::after,html.uim-rm .pf-group-check::before,html.uim-rm .pf-group-check::after,html.uim-rm .pf-menu,html.uim-rm .pf-spinner,html.uim-rm .pf-saved-badge{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}",
     ].join("");
 
     // ── 图标 ──────────────────────────────────────────────────────────
@@ -929,6 +961,35 @@ window.__ModuleLoader__.load({
       var busyState = useState({});
       var busy = busyState[0];
       var setBusy = busyState[1];
+
+      var delayedBusyState = useState({});
+      var delayedBusy = delayedBusyState[0];
+      var setDelayedBusy = delayedBusyState[1];
+
+      var rowSavedState = useState({});
+      var rowSaved = rowSavedState[0];
+      var setRowSaved = rowSavedState[1];
+
+      var rowErrorsState = useState({});
+      var rowErrors = rowErrorsState[0];
+      var setRowErrors = rowErrorsState[1];
+
+      var invalidFieldState = useState("");
+      var invalidField = invalidFieldState[0];
+      var setInvalidField = invalidFieldState[1];
+
+      var flashCardState = useState("");
+      var flashCard = flashCardState[0];
+      var setFlashCard = flashCardState[1];
+
+      var groupMixRef = useRef({});
+      var aliveRef = useRef(true);
+      useEffect(function () {
+        aliveRef.current = true;
+        return function () {
+          aliveRef.current = false;
+        };
+      }, []);
 
       var noticeState = useState("");
       var notice = noticeState[0];
@@ -1314,7 +1375,63 @@ window.__ModuleLoader__.load({
         return selected[name] === true && known[name] !== undefined;
       });
 
-      // ── 开关与批量 ────────────────────────────────────────────────
+      // ── 开关与批量（DawnUI 乐观界面 + 300ms 延迟 spinner + 失败回滚重试） ──
+      function patchScanEnabled(updatesMap) {
+        setScan(function (previous) {
+          if (!previous || !Array.isArray(previous.items)) return previous;
+          var changed = false;
+          var nextItems = previous.items.map(function (item) {
+            if (!Object.prototype.hasOwnProperty.call(updatesMap, item.name)) return item;
+            var nextVal = updatesMap[item.name] === true;
+            if (item.enabled === nextVal) return item;
+            changed = true;
+            return assign({}, item, { enabled: nextVal });
+          });
+          if (!changed) return previous;
+          if (scanCache && Array.isArray(scanCache.items)) {
+            scanCache = assign({}, scanCache, { items: nextItems, at: Date.now() });
+          }
+          return assign({}, previous, { items: nextItems });
+        });
+      }
+
+      function markRowSaved(name) {
+        setRowSaved(function (prev) {
+          var next = assign({}, prev);
+          next[name] = true;
+          return next;
+        });
+        setTimeout(function () {
+          if (!aliveRef.current) return;
+          setRowSaved(function (prev) {
+            if (!prev[name]) return prev;
+            var next = assign({}, prev);
+            delete next[name];
+            return next;
+          });
+        }, 1200);
+      }
+
+      function triggerInvalid(fieldKey) {
+        setInvalidField(fieldKey);
+        setTimeout(function () {
+          if (!aliveRef.current) return;
+          setInvalidField(function (prev) {
+            return prev === fieldKey ? "" : prev;
+          });
+        }, 360);
+      }
+
+      function triggerCardFlash(cardKey) {
+        setFlashCard(cardKey);
+        setTimeout(function () {
+          if (!aliveRef.current) return;
+          setFlashCard(function (prev) {
+            return prev === cardKey ? "" : prev;
+          });
+        }, 550);
+      }
+
       /** 执行一批开关变更；pairs: [{ name, enabled }]，undoFrom 记录操作前的状态。 */
       function applyStates(pairs, undoFrom) {
         var targets = pairs.filter(function (pair) {
@@ -1324,21 +1441,60 @@ window.__ModuleLoader__.load({
         if (targets.length === 0) return;
         setNotice("");
         setAsk(null);
+
+        // 1. 乐观界面：点击瞬间先翻 UI 状态并清旧错误
+        var prevSnapshot = {};
+        var optimisticMap = {};
         var pending = {};
         targets.forEach(function (pair) {
+          prevSnapshot[pair.name] = known[pair.name].enabled === true;
+          optimisticMap[pair.name] = pair.enabled === true;
           pending[pair.name] = true;
         });
-        setBusy(pending);
+        patchScanEnabled(optimisticMap);
+        setRowErrors(function (prev) {
+          var next = assign({}, prev);
+          targets.forEach(function (pair) {
+            delete next[pair.name];
+          });
+          return next;
+        });
+        setBusy(function (prev) {
+          return assign({}, prev, pending);
+        });
+
+        // 2. DawnUI 300ms 延迟阈值：快网不闪 spinner，超过 300ms 才显露
+        var spinnerDone = false;
+        var spinnerTimer = setTimeout(function () {
+          if (spinnerDone || !aliveRef.current) return;
+          setDelayedBusy(function (prev) {
+            return assign({}, prev, pending);
+          });
+        }, 300);
+
         var failures = [];
         var restarts = 0;
         var cursor = 0;
         var step = function () {
           if (cursor >= targets.length) {
-            setBusy({});
-            setSelected({});
-            setReload(function (value) {
-              return value + 1;
+            spinnerDone = true;
+            clearTimeout(spinnerTimer);
+            if (!aliveRef.current) return;
+            setBusy(function (prev) {
+              var next = assign({}, prev);
+              targets.forEach(function (pair) {
+                delete next[pair.name];
+              });
+              return next;
             });
+            setDelayedBusy(function (prev) {
+              var next = assign({}, prev);
+              targets.forEach(function (pair) {
+                delete next[pair.name];
+              });
+              return next;
+            });
+            setSelected({});
             var messages = failures.slice(0, 3);
             if (restarts > 0) messages.push(copy.restartHint);
             if (messages.length > 0) {
@@ -1350,10 +1506,23 @@ window.__ModuleLoader__.load({
           cursor += 1;
           callSetEnabled(pair.name, pair.enabled)
             .then(function (result) {
+              if (!aliveRef.current) return;
               if (result && result.restart === true) restarts += 1;
+              markRowSaved(pair.name);
             })
             .catch(function (error) {
-              failures.push(pair.name + "：" + String((error && error.message) || error));
+              if (!aliveRef.current) return;
+              var errMsg = String((error && error.message) || error || "unknown");
+              failures.push(pair.name + "：" + errMsg);
+              // 失败立即回滚该项并记录行内重试信息
+              var rollback = {};
+              rollback[pair.name] = prevSnapshot[pair.name];
+              patchScanEnabled(rollback);
+              setRowErrors(function (prev) {
+                var next = assign({}, prev);
+                next[pair.name] = { message: errMsg, targetEnabled: pair.enabled === true };
+                return next;
+              });
             })
             .then(step);
         };
@@ -1388,19 +1557,58 @@ window.__ModuleLoader__.load({
         applyBatch([item.name], !item.enabled);
       }
 
-      function toggleGroup(members) {
+      /** DawnUI 三态循环：mixed（记下组合）→ all → none → 恢复原 mixed（若有）。 */
+      function toggleGroup(groupId, members) {
         var targets = members.filter(function (member) {
           return !member.readOnly;
         });
         if (targets.length === 0) return;
-        var allOn = targets.every(function (member) {
-          return member.enabled === true;
-        });
+        var enabledCount = 0;
+        for (var i = 0; i < targets.length; i += 1) {
+          if (targets[i].enabled === true) enabledCount += 1;
+        }
+        var allOn = enabledCount === targets.length;
+        var noneOn = enabledCount === 0;
+        if (!allOn && !noneOn) {
+          var savedMix = {};
+          targets.forEach(function (m) {
+            savedMix[m.name] = m.enabled === true;
+          });
+          groupMixRef.current[groupId] = savedMix;
+          applyBatch(
+            targets.map(function (m) {
+              return m.name;
+            }),
+            true
+          );
+          return;
+        }
+        if (allOn) {
+          applyBatch(
+            targets.map(function (m) {
+              return m.name;
+            }),
+            false
+          );
+          return;
+        }
+        var mem = groupMixRef.current[groupId];
+        if (mem) {
+          var from = {};
+          var pairs = [];
+          targets.forEach(function (m) {
+            from[m.name] = m.enabled === true;
+            pairs.push({ name: m.name, enabled: mem[m.name] === true });
+          });
+          delete groupMixRef.current[groupId];
+          applyStates(pairs, from);
+          return;
+        }
         applyBatch(
-          targets.map(function (member) {
-            return member.name;
+          targets.map(function (m) {
+            return m.name;
           }),
-          !allOn
+          true
         );
       }
 
@@ -1480,16 +1688,21 @@ window.__ModuleLoader__.load({
 
       function createFolder() {
         var name = draft.trim();
-        if (!name) return;
-        commit({ folders: folders.concat([{ id: newId(), name: name, items: [] }]) });
+        if (!name) {
+          triggerInvalid("create");
+          return;
+        }
+        var createdId = newId();
+        commit({ folders: folders.concat([{ id: createdId, name: name, items: [] }]) });
         setDraft("");
         setCreating(false);
+        triggerCardFlash(createdId);
       }
 
       function renameFolder(id) {
         var name = renameDraft.trim();
         if (!name) {
-          setRenamingId(null);
+          triggerInvalid(id);
           return;
         }
         commit({
@@ -1499,6 +1712,7 @@ window.__ModuleLoader__.load({
         });
         setRenamingId(null);
         setRenameDraft("");
+        triggerCardFlash(id);
       }
 
       function deleteFolder(id) {
@@ -1833,15 +2047,32 @@ window.__ModuleLoader__.load({
         return defaultArt();
       }
 
+      function highlightText(source) {
+        if (!searching || !source) return source;
+        var lower = source.toLowerCase();
+        var at = lower.indexOf(needle);
+        if (at < 0) return source;
+        return [
+          source.slice(0, at),
+          h("mark", { key: "hl", className: "pf-hl" }, source.slice(at, at + needle.length)),
+          source.slice(at + needle.length),
+        ];
+      }
+
       function renderRow(item, currentFolderId) {
         var open = menu !== null && menu.kind !== "context" && menu.batch !== true && menu.name === item.name;
         var pending = busy[item.name] === true;
+        var slowPending = delayedBusy[item.name] === true;
+        var saved = rowSaved[item.name] === true;
+        var rowErr = rowErrors[item.name] || null;
         var locked = item.readOnly || scan.readOnly;
         return h(
           "div",
           {
             key: item.name,
             className: "pf-row",
+            "data-flash": saved ? "true" : "false",
+            "data-error": rowErr ? "true" : "false",
             title: copy.manageRow,
             onContextMenu: function (event) {
               openContextMenu(item, event);
@@ -1864,10 +2095,34 @@ window.__ModuleLoader__.load({
             h(
               "div",
               { className: "pf-title-line" },
-              h("span", { className: "pf-title", title: item.name }, item.title),
-              item.version ? h("span", { className: "pf-ver" }, "v" + item.version) : null
+              h("span", { className: "pf-title", title: item.name }, highlightText(item.title)),
+              item.version ? h("span", { className: "pf-ver" }, "v" + item.version) : null,
+              slowPending
+                ? h("span", { className: "pf-row-status", "aria-label": copy.busy }, h("span", { className: "pf-spinner" }))
+                : saved
+                  ? h("span", { className: "pf-saved-badge", "aria-label": copy.done }, "✓")
+                  : null
             ),
-            item.description ? h("div", { className: "pf-desc" }, item.description) : null
+            item.description ? h("div", { className: "pf-desc" }, item.description) : null,
+            rowErr
+              ? h(
+                  "div",
+                  { className: "pf-row-err" },
+                  h("span", null, rowErr.message),
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "pf-retry-link",
+                      onClick: function (event) {
+                        event.stopPropagation();
+                        applyBatch([item.name], rowErr.targetEnabled);
+                      },
+                    },
+                    copy.retry
+                  )
+                )
+              : null
           ),
           h("button", {
             type: "button",
@@ -1925,20 +2180,22 @@ window.__ModuleLoader__.load({
         var manageable = members.filter(function (member) {
           return !member.readOnly;
         });
-        var allOn =
-          manageable.length > 0 &&
-          manageable.every(function (member) {
-            return member.enabled === true;
-          });
-        var someOn =
-          !allOn &&
-          manageable.some(function (member) {
-            return member.enabled === true;
-          });
+        var enabledCount = 0;
+        for (var mIdx = 0; mIdx < manageable.length; mIdx += 1) {
+          if (manageable[mIdx].enabled === true) enabledCount += 1;
+        }
+        var allOn = manageable.length > 0 && enabledCount === manageable.length;
+        var someOn = !allOn && enabledCount > 0;
+        var ratio = manageable.length > 0 ? enabledCount / manageable.length : 0;
         var shownMembers = open ? takeSlice(members) : [];
         return h(
           "section",
-          { key: groupId, className: "pf-card", "data-open": open ? "true" : "false" },
+          {
+            key: groupId,
+            className: "pf-card",
+            "data-open": open ? "true" : "false",
+            "data-flash": flashCard === groupId ? "true" : "false",
+          },
           h(
             "div",
             { className: "pf-card-head" },
@@ -1969,12 +2226,19 @@ window.__ModuleLoader__.load({
               },
               name
             ),
-            h("span", { className: "pf-count" }, members.length + " " + copy.count),
+            h(
+              "span",
+              { className: "pf-count" },
+              manageable.length > 0
+                ? enabledCount + "/" + members.length + " " + copy.count
+                : members.length + " " + copy.count
+            ),
             h("span", { style: { flex: "1 1 auto" } }),
             h("button", {
               type: "button",
               className: "pf-group-check",
               role: "checkbox",
+              style: { "--pf-ratio": String(ratio) },
               "data-state": allOn ? "all" : someOn ? "some" : "none",
               "aria-checked": allOn ? "true" : someOn ? "mixed" : "false",
               disabled: manageable.length === 0 || scan.readOnly,
@@ -1982,7 +2246,7 @@ window.__ModuleLoader__.load({
               "aria-label": allOn ? copy.groupOff : copy.groupOn,
               onClick: function (event) {
                 event.stopPropagation();
-                toggleGroup(members);
+                toggleGroup(groupId, members);
               },
             }),
             actions
@@ -2029,6 +2293,7 @@ window.__ModuleLoader__.load({
               h("input", {
                 key: "input",
                 className: "pf-input",
+                "data-invalid": invalidField === folder.id ? "true" : "false",
                 value: renameDraft,
                 autoFocus: true,
                 style: { width: "112px", fontSize: "11.5px", padding: "3px 6px" },
@@ -2527,6 +2792,7 @@ window.__ModuleLoader__.load({
                   h("input", {
                     key: "draft",
                     className: "pf-input",
+                    "data-invalid": invalidField === "create" ? "true" : "false",
                     value: draft,
                     autoFocus: true,
                     placeholder: copy.folderNamePlaceholder,
@@ -2596,6 +2862,9 @@ window.__ModuleLoader__.load({
               if (event.key === "Escape") setQuery("");
             },
           }),
+          searching
+            ? h("span", { className: "pf-search-count" }, visibleCount + "/" + scan.items.length)
+            : null,
           searching
             ? h(
                 "button",
