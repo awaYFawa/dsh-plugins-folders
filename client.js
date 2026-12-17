@@ -824,12 +824,16 @@ window.__ModuleLoader__.load({
       ".pf-caret{transition:transform .36s var(--pf-spring),color .18s var(--pf-out)}",
       ".pf-root .pf-card[data-open='true'] .pf-caret{transform:rotate(90deg);color:var(--dsw-alias-brand-primary)}",
       ".pf-spring-body{display:block;overflow:hidden;contain:layout style;will-change:height,opacity}",
-      ".pf-spring-inner{display:block;padding-top:2px}",
-      ".pf-rows{position:relative;display:flex;flex-direction:column;gap:3px;padding:3px 0 5px 14px}",
-      ".pf-rows::before{content:'';position:absolute;left:6px;top:2px;bottom:14px;width:1px;border-radius:1px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,var(--dsw-alias-border-l2));transform-origin:top center;transform:scaleY(var(--pf-branch-p,1));opacity:.85}",
-      ".pf-row{position:relative;padding:8px 8px;border-radius:10px;content-visibility:visible;transition:background-color .18s var(--pf-out),transform .18s var(--pf-spring),box-shadow .18s var(--pf-out)}",
-      ".pf-row::before{content:'';position:absolute;left:-8px;top:50%;width:7px;height:1px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 26%,var(--dsw-alias-border-l2));opacity:.75;transform-origin:left center;transform:scaleX(var(--pf-branch-p,1))}",
-      ".pf-root .pf-row:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);transform:translateX(2px)}",
+      ".pf-spring-inner{display:block;padding-top:0}",
+      ".pf-rows{--pf-tree-c:color-mix(in srgb,var(--dsw-alias-brand-primary) 28%,var(--dsw-alias-border-l2));position:relative;display:flex;flex-direction:column;gap:3px;padding:2px 0 5px 24px}",
+      ".pf-row{position:relative;padding:8px 8px;border-radius:10px;content-visibility:visible;transition:background-color .18s var(--pf-out),box-shadow .18s var(--pf-out)}",
+      ".pf-row::after{content:'';position:absolute;left:-11.5px;top:-3px;bottom:0;width:1px;background:var(--pf-tree-c);opacity:.85;pointer-events:none;transform-origin:top center;transform:scaleY(var(--pf-branch-p,1))}",
+      ".pf-row:first-child::after{top:-5px}",
+      ".pf-row::before{content:'';position:absolute;left:-11.5px;top:50%;width:9px;height:1px;background:var(--pf-tree-c);opacity:.85;pointer-events:none;transform-origin:left center;transform:scaleX(var(--pf-branch-p,1))}",
+      ".pf-row:last-child::after{bottom:auto;height:calc(50% + 3px);width:9px;background:transparent;border-left:1px solid var(--pf-tree-c);border-bottom:1px solid var(--pf-tree-c);border-bottom-left-radius:5px}",
+      ".pf-row:first-child:last-child::after{top:-5px;height:calc(50% + 5px)}",
+      ".pf-row:last-child::before{display:none}",
+      ".pf-root .pf-row:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}",
       ".pf-row[data-enabled='true'] .pf-art{box-shadow:inset 0 0 0 .75px color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent)}",
       ".pf-card[data-open='true'][data-cascade='true'] .pf-row{animation:pf-row-in .36s var(--pf-spring-soft) both;animation-delay:calc(var(--pf-i,0) * 24ms)}",
       ".pf-switch{transition:background-color .22s var(--pf-out),filter .16s var(--pf-out)}",
@@ -839,7 +843,7 @@ window.__ModuleLoader__.load({
       ".pf-switch[data-impact='true']{animation:pf-switch-ring .36s var(--pf-out)}",
       ".pf-menu{animation:pf-menu-in .24s var(--pf-spring)}",
       // 显式减弱动效（DawnUI html.uim-rm 或抽屉顶部动效开关；不被 Windows MinAnimate=0 误杀）
-      "html.uim-rm .pf-launcher,html.uim-rm .pf-mask,html.uim-rm .pf-drawer,html.uim-rm .pf-card,html.uim-rm .pf-spring-body,html.uim-rm .pf-caret,html.uim-rm .pf-row,html.uim-rm .pf-rows::before,html.uim-rm .pf-row::before,html.uim-rm .pf-switch,html.uim-rm .pf-switch::after,html.uim-rm .pf-group-check,html.uim-rm .pf-group-check::before,html.uim-rm .pf-group-check::after,html.uim-rm .pf-menu,html.uim-rm .pf-spinner,html.uim-rm .pf-saved-badge,.pf-drawer[data-motion='reduce'],.pf-drawer[data-motion='reduce'] *,.pf-drawer[data-motion='reduce'] *::before,.pf-drawer[data-motion='reduce'] *::after,.pf-mask[data-motion='reduce']{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}",
+      "html.uim-rm .pf-launcher,html.uim-rm .pf-mask,html.uim-rm .pf-drawer,html.uim-rm .pf-card,html.uim-rm .pf-spring-body,html.uim-rm .pf-caret,html.uim-rm .pf-row,html.uim-rm .pf-row::before,html.uim-rm .pf-row::after,html.uim-rm .pf-switch,html.uim-rm .pf-switch::after,html.uim-rm .pf-group-check,html.uim-rm .pf-group-check::before,html.uim-rm .pf-group-check::after,html.uim-rm .pf-menu,html.uim-rm .pf-spinner,html.uim-rm .pf-saved-badge,.pf-drawer[data-motion='reduce'],.pf-drawer[data-motion='reduce'] *,.pf-drawer[data-motion='reduce'] *::before,.pf-drawer[data-motion='reduce'] *::after,.pf-mask[data-motion='reduce']{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}",
     ].join("");
 
     // ── 图标 ──────────────────────────────────────────────────────────
