@@ -597,17 +597,14 @@ window.__ModuleLoader__.load({
 
     // ── 样式（注入 document.head）────────────────────────────────────
     var CSS = [
-      ".pf-launcher{position:fixed;right:20px;bottom:20px;z-index:70;pointer-events:auto;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);border-radius:999px;padding:8px 14px 8px 12px;font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;cursor:grab;touch-action:none;user-select:none;box-shadow:0 6px 20px rgba(0,0,0,.16);transition:background-color .2s var(--pf-out),transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s var(--pf-out)}",
-      ".pf-launcher:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--dsw-alias-bg-overlay));transform:translateY(-1px);box-shadow:0 10px 26px rgba(0,0,0,.2)}",
-      ".pf-launcher:active{transform:translateY(0) scale(.98)}",
-      ".pf-launcher svg{color:var(--dsw-alias-brand-primary);flex:none}",
-      ".pf-mask{position:fixed;inset:0;z-index:75;pointer-events:auto;background:rgba(0,0,0,.26);animation:pf-fade-in .26s var(--pf-out)}",
-      "@keyframes pf-fade-in{from{opacity:0}to{opacity:1}}",
-      ".pf-drawer{position:fixed;top:0;right:0;bottom:0;z-index:76;pointer-events:auto;width:min(430px,94vw);display:flex;flex-direction:column;background:var(--dsw-alias-bg-overlay);border-left:1px solid var(--dsw-alias-border-l1);box-shadow:-18px 0 48px rgba(0,0,0,.2);animation:pf-drawer-in .26s cubic-bezier(.22,1,.36,1)}",
-      "@keyframes pf-drawer-in{from{opacity:0;transform:translateX(44px)}to{opacity:1;transform:none}}",
-      ".pf-drawer-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--dsw-alias-border-l1)}",
-      ".pf-drawer-head svg{color:var(--dsw-alias-brand-primary);flex:none}",
-      ".pf-drawer-title{font-size:14px;font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".pf-page{position:relative;width:100%;height:100%;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base,transparent);color:var(--dsw-alias-label-primary);overflow:hidden;box-sizing:border-box}",
+      ".pf-page *,.pf-page *::before,.pf-page *::after{box-sizing:border-box}",
+      ".pf-page-head{display:flex;align-items:center;gap:10px;padding:14px 24px;flex:none;border-bottom:1px solid var(--dsw-alias-border-l1)}",
+      ".pf-page-head svg{color:var(--dsw-alias-brand-primary);flex:none}",
+      ".pf-page-title{font-size:16px;font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".pf-page-body{flex:1 1 auto;min-height:0;overflow:auto;padding:16px 24px 80px;scrollbar-gutter:stable;overscroll-behavior:contain}",
+      ".pf-page-inner{max-width:960px;width:100%;margin:0 auto}",
+      "body[data-ds-dark-theme] .pf-page-head{border-bottom:0;box-shadow:inset 0 -1px 0 rgba(255,255,255,.06);background:linear-gradient(180deg,rgba(255,255,255,.02),transparent)}",
       ".pf-icon-btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary);border-radius:8px;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:background-color .16s var(--pf-out),color .16s var(--pf-out)}",
       ".pf-icon-btn:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);color:var(--dsw-alias-label-primary)}",
       ".pf-icon-btn:disabled{opacity:.45;cursor:default}",
@@ -862,15 +859,21 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function folderGlyph() {
+    function folderGlyph(size) {
+      var s = typeof size === "number" && size > 0 ? size : 15;
       return h(
         "svg",
-        { viewBox: "0 0 16 16", width: 15, height: 15, "aria-hidden": true, fill: "currentColor" },
+        { viewBox: "0 0 16 16", width: s, height: s, "aria-hidden": true, fill: "currentColor" },
         h("path", {
           d: "M1.6 4.1c0-.7.5-1.2 1.2-1.2h3.1c.3 0 .6.2.8.4l.7 1h5.8c.7 0 1.2.5 1.2 1.2v6.4c0 .7-.5 1.2-1.2 1.2H2.8c-.7 0-1.2-.5-1.2-1.2V4.1Z",
           opacity: 0.9,
         })
       );
+    }
+
+    function FolderNavIcon(props) {
+      var s = props && typeof props.size === "number" ? props.size : 16;
+      return folderGlyph(s);
     }
 
     function closeIcon() {
@@ -3934,21 +3937,14 @@ window.__ModuleLoader__.load({
       return null;
     }
 
-    function PluginsFoldersLauncher() {
+    function PluginsFoldersPage() {
       var copy = text();
-      var openState = useState(false);
-      var open = openState[0];
-      var setOpen = openState[1];
-      var closingState = useState(false);
-      var closing = closingState[0];
-      var setClosing = closingState[1];
       var motionState = useState(readMotionMode);
       var motionMode = motionState[0];
       var setMotionMode = motionState[1];
       var summaryState = useState(null);
       var summary = summaryState[0];
       var setSummary = summaryState[1];
-      var closeTimerRef = useRef(null);
 
       function toggleMotionMode() {
         var next = motionMode === "reduce" ? "full" : "reduce";
@@ -3960,239 +3956,60 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function openDrawer() {
-        if (closeTimerRef.current) {
-          clearTimeout(closeTimerRef.current);
-          closeTimerRef.current = null;
-        }
-        setClosing(false);
-        setOpen(true);
-      }
-
-      function closeDrawer() {
-        if (closing || !open) return;
-        setClosing(true);
-        closeTimerRef.current = setTimeout(function () {
-          closeTimerRef.current = null;
-          setClosing(false);
-          setOpen(false);
-        }, 210);
-      }
-      var posState = useState(readLauncherPos);
-      var pos = posState[0];
-      var setPos = posState[1];
-      var btnRef = useRef(null);
-      var dragRef = useRef(null);
-      var posRef = useRef(pos);
-      var movedRef = useRef(false);
-      posRef.current = pos;
-
-      function clampAxis(value, max) {
-        return Math.max(0, Math.min(value, Math.max(0, max)));
-      }
-
-      function clampTop(value, max) {
-        var upper = Math.max(0, max);
-        var lower = Math.min(launcherTopInset(), upper);
-        return Math.max(lower, Math.min(value, upper));
-      }
-
-      // 全屏时把浮标拖到角落，再缩窗口它就跑出可视区了：窗口一变就夹回来并落盘。
-      useEffect(function () {
-        function fitInside() {
-          var current = posRef.current;
-          if (!current) return;
-          var node = btnRef.current;
-          var left = Math.round(clampAxis(current.left, window.innerWidth - (node ? node.offsetWidth : 0)));
-          var top = Math.round(clampTop(current.top, window.innerHeight - (node ? node.offsetHeight : 0)));
-          if (left === current.left && top === current.top) return;
-          setPos({ left: left, top: top });
-          try {
-            window.localStorage.setItem(LAUNCHER_KEY, JSON.stringify({ left: left, top: top }));
-          } catch (error) {
-            /* 存不了就只对本次会话生效 */
-          }
-        }
-        fitInside();
-        window.addEventListener("resize", fitInside);
-        return function () {
-          window.removeEventListener("resize", fitInside);
-        };
-      }, [open]);
-
-      function onDragMove(event) {
-        var drag = dragRef.current;
-        if (!drag) return;
-        if (
-          !drag.moved &&
-          Math.abs(event.clientX - drag.startX) + Math.abs(event.clientY - drag.startY) < 4
-        ) {
-          return;
-        }
-        drag.moved = true;
-        setPos({
-          left: Math.round(clampAxis(event.clientX - drag.offsetX, window.innerWidth - drag.width)),
-          top: Math.round(clampTop(event.clientY - drag.offsetY, window.innerHeight - drag.height)),
-        });
-        if (event.cancelable) event.preventDefault();
-      }
-
-      function onDragEnd() {
-        var drag = dragRef.current;
-        dragRef.current = null;
-        window.removeEventListener("pointermove", onDragMove, true);
-        window.removeEventListener("pointerup", onDragEnd, true);
-        document.removeEventListener("pointercancel", onDragEnd, true);
-        if (!drag || !drag.moved) return;
-        movedRef.current = true;
-        try {
-          if (posRef.current) window.localStorage.setItem(LAUNCHER_KEY, JSON.stringify(posRef.current));
-        } catch (error) {
-          /* 存不了就只对本次会话生效 */
-        }
-      }
-
-      function onDragStart(event) {
-        if (event.button !== undefined && event.button !== 0) return;
-        var node = btnRef.current;
-        if (!node) return;
-        movedRef.current = false;
-        var rect = node.getBoundingClientRect();
-        dragRef.current = {
-          startX: event.clientX,
-          startY: event.clientY,
-          offsetX: event.clientX - rect.left,
-          offsetY: event.clientY - rect.top,
-          width: rect.width,
-          height: rect.height,
-          moved: false,
-        };
-        window.addEventListener("pointermove", onDragMove, true);
-        window.addEventListener("pointerup", onDragEnd, true);
-        document.addEventListener("pointercancel", onDragEnd, true);
-      }
-
-      useEffect(
-        function () {
-          if (!open) return undefined;
-          var onKey = function (event) {
-            if (event.key === "Escape") closeDrawer();
-          };
-          document.addEventListener("keydown", onKey, true);
-          return function () {
-            document.removeEventListener("keydown", onKey, true);
-          };
-        },
-        [open]
-      );
-
-      if (!open) {
-        return h(
-          "button",
-          {
-            type: "button",
-            ref: btnRef,
-            className: "pf-launcher",
-            title: copy.launcher,
-            style: pos ? { left: pos.left + "px", top: pos.top + "px", right: "auto", bottom: "auto" } : undefined,
-            "aria-haspopup": "dialog",
-            "aria-expanded": "false",
-            onPointerEnter: prewarmScan,
-            onPointerDown: function (event) {
-              prewarmScan();
-              onDragStart(event);
-            },
-            onClick: function (event) {
-              if (movedRef.current) {
-                event.preventDefault();
-                event.stopPropagation();
-                return;
-              }
-              openDrawer();
-            },
-          },
-          h("span", { style: { display: "inline-flex" }, "aria-hidden": true }, folderGlyph()),
-          h("span", null, copy.launcher)
-        );
-      }
-
       return h(
-        React.Fragment,
-        null,
-        h("div", {
-          className: "pf-mask",
-          "data-closing": closing ? "true" : "false",
+        "section",
+        {
+          className: "pf-page",
+          "data-dsh-plugins-folders-page": "true",
           "data-motion": motionMode,
-          onClick: closeDrawer,
-        }),
+          "aria-label": copy.title,
+        },
         h(
-          "aside",
-          {
-            className: "pf-drawer",
-            "data-closing": closing ? "true" : "false",
-            "data-motion": motionMode,
-            role: "dialog",
-            "aria-modal": "true",
-            "aria-label": copy.title,
-          },
+          "header",
+          { className: "pf-page-head" },
+          h("span", { style: { display: "inline-flex" }, "aria-hidden": true }, folderGlyph(18)),
+          h("span", { className: "pf-page-title" }, copy.title),
+          summary && summary.total > 0
+            ? h(
+                "span",
+                { className: "pf-head-pill", title: copy.enabled },
+                h("span", { className: "pf-head-dot", "aria-hidden": true }),
+                summary.enabled + "/" + summary.total
+              )
+            : null,
+          h("span", { style: { flex: "1 1 auto" } }),
           h(
-            "div",
-            { className: "pf-drawer-head" },
-            h("span", { style: { display: "inline-flex" }, "aria-hidden": true }, folderGlyph()),
-            h("span", { className: "pf-drawer-title" }, copy.title),
-            summary && summary.total > 0
-              ? h(
-                  "span",
-                  { className: "pf-head-pill", title: copy.enabled },
-                  h("span", { className: "pf-head-dot", "aria-hidden": true }),
-                  summary.enabled + "/" + summary.total
-                )
-              : null,
-            h("span", { style: { flex: "1 1 auto" } }),
-            h(
-              "button",
-              {
-                type: "button",
-                className: "pf-motion-btn",
-                "data-active": motionMode === "full" ? "true" : "false",
-                title: copy.motionTip,
-                "aria-pressed": motionMode === "full" ? "true" : "false",
-                onClick: toggleMotionMode,
-              },
-              motionIcon(),
-              h("span", null, motionMode === "full" ? copy.motionFull : copy.motionReduce)
-            ),
-            h(
-              "button",
-              {
-                type: "button",
-                className: "pf-icon-btn",
-                title: copy.close,
-                "aria-label": copy.close,
-                onClick: closeDrawer,
-              },
-              closeIcon()
-            )
-          ),
-          h("div", { className: "pf-drawer-body" }, h(FoldersPanel, { motionMode: motionMode, onSummary: setSummary })),
-          h(RestartDock, null)
-        )
+            "button",
+            {
+              type: "button",
+              className: "pf-motion-btn",
+              "data-active": motionMode === "full" ? "true" : "false",
+              title: copy.motionTip,
+              "aria-pressed": motionMode === "full" ? "true" : "false",
+              onClick: toggleMotionMode,
+            },
+            motionIcon(),
+            h("span", null, motionMode === "full" ? copy.motionFull : copy.motionReduce)
+          )
+        ),
+        h(
+          "div",
+          { className: "pf-page-body" },
+          h("div", { className: "pf-page-inner" }, h(FoldersPanel, { motionMode: motionMode, onSummary: setSummary }))
+        ),
+        h(RestartDock, null)
       );
     }
 
     /**
-     * 抽屉右下角的重启按钮。
-     *
-     * 以前它挤在抽屉标题栏里跟标题抢位置，头部一被裁就点不着。现在钉在抽屉
-     * 自己的右下角（`position:absolute` 相对 `.pf-drawer`），滚列表也不跟着跑，
-     * 确认／进行中／失败的浮层朝上弹，不会被抽屉底边切掉。
+     * 页面右下角的重启按钮（相对 `.pf-page` 固定，滚动列表时不位移）。
      */
     function RestartDock() {
       return h("div", { className: "pf-restart-dock" }, h(RestartButton, null));
     }
 
-    function LauncherSafe() {
-      return h(ErrorBoundary, null, h(PluginsFoldersLauncher, null));
+    function PageSafe() {
+      return h(ErrorBoundary, null, h(PluginsFoldersPage, null));
     }
 
     // ── 插件主体 ───────────────────────────────────────────────────────
@@ -4247,7 +4064,7 @@ window.__ModuleLoader__.load({
             if (attempts > 40) {
               clearInterval(timer);
               if (ctx.logger && ctx.logger.warn) {
-                ctx.logger.warn("dsh-plugins-folders: 等待 slots 服务超时，本次未注册入口");
+                ctx.logger.warn("dsh-plugins-folders: 等待 slots 服务超时，本次未注册侧边栏入口");
               }
               return;
             }
@@ -4255,21 +4072,35 @@ window.__ModuleLoader__.load({
               var slots = ctx.get("slots");
               if (!slots || typeof slots.inject !== "function") return;
               disposers.push(
-                slots.inject("shell.overlay", function () {
+                slots.inject("sidebar.panellist", function () {
                   return slots.register(
                     {
-                      name: "shell.overlay",
-                      id: "plugins-folders",
-                      order: 20,
+                      name: "sidebar.panellist",
+                      id: "dsh-plugins-folders",
+                      order: 25,
+                      label: function () {
+                        return text().launcher;
+                      },
                     },
-                    LauncherSafe
+                    FolderNavIcon
+                  );
+                })
+              );
+              disposers.push(
+                slots.inject("main", function () {
+                  return slots.register(
+                    {
+                      name: "main",
+                      key: "dsh-plugins-folders",
+                    },
+                    PageSafe
                   );
                 })
               );
               clearInterval(timer);
             } catch (error) {
               if (ctx.logger && ctx.logger.warn) {
-                ctx.logger.warn("dsh-plugins-folders: 浮动入口注册失败", error);
+                ctx.logger.warn("dsh-plugins-folders: 侧边栏入口注册失败", error);
               }
             }
           }, 300);
@@ -4283,7 +4114,7 @@ window.__ModuleLoader__.load({
               }
             });
           };
-        }, "dsh-plugins-folders: shell.overlay");
+        }, "dsh-plugins-folders: sidebar.panellist + main");
       } catch (error) {
         if (ctx.logger && ctx.logger.warn) {
           ctx.logger.warn("dsh-plugins-folders: client boot failed", error);
