@@ -3,6 +3,18 @@
 All notable changes to **dsh-plugins-folders** are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [SemVer](https://semver.org/).
 
+## [1.3.0] — 2026-12-17
+
+### Added
+
+- 迁入 DSH 左侧边栏导航（`sidebar.panellist`）与主视图（`main`），不再占用右下角悬浮入口。
+- 点击任意已安装插件的图标或名称（支持键盘回车/空格）直接跳转至 DSH 官方插件详情页（复用 `pluginNavigation.openBundle`，含 350ms 防抖）。
+
+### Fixed
+
+- 抽屉式树形分支展开动画：临界阻尼（`damping=1.0`）消除展开末段过冲抽动与帧内强制重排；树干动态对齐折叠箭头中心，分支转角圆角化并统一为 `border-left: 1px` 跨 DPI 等宽无尾线。
+- 全面校准 `pf-switch`、`pf-group-check`、`pf-check`、`pf-icon-btn`、`pf-caret`、`pf-art` 等全部图标与控件在 100% / 150% / 200% DPI 下的整像素居中对称。
+
 ## [1.2.9] — 2025-11-26
 
 ### Fixed
