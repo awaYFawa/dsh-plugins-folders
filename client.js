@@ -271,6 +271,23 @@ window.__ModuleLoader__.load({
       }
     }
 
+    var lastDetailNav = { name: "", at: 0 };
+
+    function openPluginDetail(packageName) {
+      if (typeof packageName !== "string" || !packageName) return false;
+      var now = Date.now();
+      if (lastDetailNav.name === packageName && now - lastDetailNav.at < 350) return false;
+      try {
+        var nav = ctxRef && ctxRef.get ? ctxRef.get("pluginNavigation") : null;
+        if (!nav || typeof nav.openBundle !== "function") return false;
+        lastDetailNav = { name: packageName, at: now };
+        nav.openBundle(packageName);
+        return true;
+      } catch (error) {
+        return false;
+      }
+    }
+
     function itemFrom(name, meta, version, enabled, readOnlyReason, installTarget) {
       var target = null;
       if (installTarget && typeof installTarget === "object" && typeof installTarget.spec === "string") {
@@ -701,9 +718,14 @@ window.__ModuleLoader__.load({
       ".pf-art[data-gen='true'] svg{width:24px;height:24px;color:#ffffff;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.22));transition:transform .26s var(--pf-spring)}",
       ".pf-root .pf-row:hover .pf-art[data-gen='true'] svg{transform:scale(1.09)}",
       ".pf-root .pf-row:hover .pf-art[data-gen='true']{box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(0,0,0,.2),0 4px 10px rgba(0,0,0,.24)}",
+      ".pf-art-link{appearance:none;padding:0;font:inherit;cursor:pointer;outline:none}",
+      ".pf-art-link:hover{border-color:var(--dsw-alias-brand-primary)}",
+      ".pf-art-link:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-brand-primary) 48%,transparent)}",
       ".pf-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}",
       ".pf-title-line{display:flex;align-items:center;gap:6px;min-width:0}",
       ".pf-title{font-size:12.5px;font-weight:500;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".pf-title-link{appearance:none;border:0;padding:0;margin:0;background:transparent;text-align:left;cursor:pointer;outline:none;max-width:100%;transition:color .14s var(--pf-out)}",
+      ".pf-title-link:hover,.pf-title-link:focus-visible{color:var(--dsw-alias-brand-primary);text-decoration:underline;text-underline-offset:2px}",
       ".pf-ver{font-size:10.5px;color:var(--dsw-alias-label-secondary);flex:none}",
       ".pf-desc{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}",
       ".pf-switch{appearance:none;flex:none;width:36px;height:20px;padding:0;border:0;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 24%,transparent);position:relative;cursor:pointer;transition:background-color .2s cubic-bezier(.22,1,.36,1)}",
@@ -2692,11 +2714,29 @@ window.__ModuleLoader__.load({
         return copy.unclassified;
       }
 
-      function artworkTile(item) {
+      function openItemDetail(item, event) {
+        if (event) event.stopPropagation();
+        if (Date.now() - dragEndedAt.current < 400) return;
+        if (!item || typeof item.name !== "string" || !item.name) return;
+        openPluginDetail(item.name);
+      }
+
+      function artworkTile(item, onOpen) {
+        var clickable = typeof onOpen === "function" && item && typeof item.name === "string" && item.name.length > 0;
+        var tag = clickable ? "button" : "span";
+        var baseProps = clickable
+          ? {
+              type: "button",
+              className: "pf-art pf-art-link",
+              title: item.name,
+              "aria-label": item.title,
+              onClick: onOpen,
+            }
+          : { className: "pf-art", "aria-hidden": true };
         if (item.icon && badIcons[item.name] !== true) {
           return h(
-            "span",
-            { className: "pf-art", "aria-hidden": true },
+            tag,
+            baseProps,
             h("img", {
               src: item.icon,
               alt: "",
@@ -2716,14 +2756,12 @@ window.__ModuleLoader__.load({
         }
         var spec = pickSemanticArt(item);
         return h(
-          "span",
-          {
-            className: "pf-art",
+          tag,
+          assign({}, baseProps, {
             "data-gen": "true",
             "data-art-kind": spec.id,
             style: { "--pf-g1": spec.g1, "--pf-g2": spec.g2 },
-            "aria-hidden": true,
-          },
+          }),
           semanticSvg(spec.id)
         );
       }
@@ -2772,14 +2810,27 @@ window.__ModuleLoader__.load({
               toggleSelect(item.name);
             },
           }),
-          artworkTile(item),
+          artworkTile(item, function (event) {
+            openItemDetail(item, event);
+          }),
           h(
             "div",
             { className: "pf-main" },
             h(
               "div",
               { className: "pf-title-line" },
-              h("span", { className: "pf-title", title: item.name }, highlightText(item.title)),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "pf-title pf-title-link",
+                  title: item.name,
+                  onClick: function (event) {
+                    openItemDetail(item, event);
+                  },
+                },
+                highlightText(item.title)
+              ),
               item.version ? h("span", { className: "pf-ver" }, "v" + item.version) : null,
               slowPending
                 ? h("span", { className: "pf-row-status", "aria-label": copy.busy }, h("span", { className: "pf-spinner" }))
