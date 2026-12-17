@@ -11,8 +11,10 @@
 param(
   # Harness 的可执行文件；不传或路径不存在时，从正在运行的进程里取。
   [string]$Exe = '',
-  # 动手前的等待秒数。
-  [int]$DelaySeconds = 4,
+  # 动手前的等待秒数（兼容旧调用；未传 -DelayMs 且 >0 时生效）。
+  [int]$DelaySeconds = 0,
+  # 动手前的等待毫秒数（默认 300ms，足够本地 202 响应送达浏览器切到“重启中”）。
+  [int]$DelayMs = -1,
   # 日志文件；默认写到临时目录。
   [string]$Log = ''
 )
@@ -105,11 +107,12 @@ function Find-WindowedProcess {
 }
 
 function Wait-Window([int]$seconds) {
-  $limit = [int]($seconds / 2)
-  for ($i = 0; $i -lt $limit; $i++) {
-    Start-Sleep -Seconds 2
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
+  $limitMs = $seconds * 1000
+  while ($sw.ElapsedMilliseconds -lt $limitMs) {
     $found = Find-WindowedProcess
     if ($found -ne 0) { return $found }
+    Start-Sleep -Milliseconds 250
   }
   return 0
 }
@@ -151,7 +154,8 @@ function Write-NewestCrashLog([datetime]$since) {
   }
 }
 
-Write-Log "== armed (delay=${DelaySeconds}s, exe='$Exe') =="
+$waitMs = if ($DelayMs -ge 0) { $DelayMs } elseif ($DelaySeconds -gt 0) { $DelaySeconds * 1000 } else { 300 }
+Write-Log "== armed (delay=${waitMs}ms, exe='$Exe') =="
 
 $target = Resolve-Exe $Exe
 if ([string]::IsNullOrWhiteSpace($target)) {
@@ -160,15 +164,17 @@ if ([string]::IsNullOrWhiteSpace($target)) {
 }
 Write-Log "launcher: $target"
 
-if ($DelaySeconds -gt 0) {
-  Start-Sleep -Seconds $DelaySeconds
+if ($waitMs -gt 0) {
+  Start-Sleep -Milliseconds $waitMs
 }
 
-# 1) 先礼后兵：WM_CLOSE → window-all-closed → app.quit
+# 1) 先礼后兵：WM_CLOSE → 让渲染器/主进程先收关窗信号
+$sentClose = $false
 foreach ($item in (Get-HarnessProcesses)) {
   try {
     if ($item.MainWindowHandle -ne 0) {
       $item.CloseMainWindow() | Out-Null
+      $sentClose = $true
       Write-Log ("closed window of pid " + $item.Id)
     }
   } catch {
@@ -176,26 +182,46 @@ foreach ($item in (Get-HarnessProcesses)) {
   }
 }
 
-# 2) 等它自己退出（最多 8 秒）。实测这个壳子关窗后并不会自己退干净，
-#    等太久只是让用户干看着，所以给一小段体面时间就转为强杀。
-$waited = 0
-while ($waited -lt 8) {
-  if ((Get-HarnessProcesses).Count -eq 0) { break }
-  Start-Sleep -Seconds 2
-  $waited += 2
-}
-$left = @(Get-HarnessProcesses)
-if ($left.Count -gt 0) {
-  Write-Log ("force killing " + $left.Count + " process(es) after waiting ${waited}s")
-  $left | Stop-Process -Force -ErrorAction SilentlyContinue
-  Start-Sleep -Seconds 3
-} else {
-  Write-Log "exited cleanly after ${waited}s"
+# 2) 短暂等待自退（上限 800ms）：实测 Electron 壳子关窗后会后台驻留不自退，
+#    窗口句柄消失后再留 250ms 刷盘期即转为强杀，避免白等。
+$graceSw = [System.Diagnostics.Stopwatch]::StartNew()
+$windowGoneAt = -1
+if ($sentClose) {
+  while ($graceSw.ElapsedMilliseconds -lt 800) {
+    if ((Get-HarnessProcesses).Count -eq 0) { break }
+    if ($windowGoneAt -lt 0 -and (Find-WindowedProcess) -eq 0) {
+      $windowGoneAt = $graceSw.ElapsedMilliseconds
+    }
+    if ($windowGoneAt -ge 0 -and ($graceSw.ElapsedMilliseconds - $windowGoneAt) -ge 250) {
+      break
+    }
+    Start-Sleep -Milliseconds 100
+  }
 }
 
-# 3) 清锁：这是「进程起来了但窗口不来」的成因之一
+$left = @(Get-HarnessProcesses)
+if ($left.Count -gt 0) {
+  Write-Log ("force killing " + $left.Count + " process(es) after waiting " + $graceSw.ElapsedMilliseconds + "ms")
+  $left | Stop-Process -Force -ErrorAction SilentlyContinue
+  # 50ms 轮询确认进程全部退出，退完即走（不再硬睡 3 秒）
+  $killSw = [System.Diagnostics.Stopwatch]::StartNew()
+  $retried = $false
+  while ($killSw.ElapsedMilliseconds -lt 3000) {
+    $remain = @(Get-HarnessProcesses)
+    if ($remain.Count -eq 0) { break }
+    if (-not $retried -and $killSw.ElapsedMilliseconds -ge 1500) {
+      $remain | Stop-Process -Force -ErrorAction SilentlyContinue
+      $retried = $true
+    }
+    Start-Sleep -Milliseconds 50
+  }
+  Write-Log ("processes cleared in " + $killSw.ElapsedMilliseconds + "ms")
+} else {
+  Write-Log ("exited cleanly after " + $graceSw.ElapsedMilliseconds + "ms")
+}
+
+# 3) 清锁后立即拉起（同步删除无需再硬睡 2 秒）
 Clear-StaleLocks
-Start-Sleep -Seconds 2
 
 # 4) 拉起并确认窗口真的出现
 $startedAt = Get-Date

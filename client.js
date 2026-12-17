@@ -3653,12 +3653,11 @@ window.__ModuleLoader__.load({
     var PING_URL = "/plugins-folders/ping";
     var SESSIONS_URL = "/plugins-folders/sessions";
 
-    // 宿主先把窗口关掉、必要时强杀，再拉起新实例，全程可能二十多秒；
-    // 所以轮询必须“先看到旧实例断掉、再看到新实例回来”才刷新页面，
-    // 否则会在旧实例还活着的时候刷回去，然后页面跟着旧实例一起黑掉。
-    var RESTART_SETTLE_MS = 4000;
-    var PING_INTERVAL_MS = 1500;
-    var PING_ATTEMPTS = 90;
+    // 宿主短延迟后关窗并拉起新实例，轮询通过“旧 PID 变化”或“断连后恢复”触发刷新，
+    // 避免在旧实例还活着的时候提前刷新。
+    var RESTART_SETTLE_MS = 800;
+    var PING_INTERVAL_MS = 400;
+    var PING_ATTEMPTS = 200;
 
     function restartGlyph() {
       return h(
@@ -3734,7 +3733,18 @@ window.__ModuleLoader__.load({
       return fetch(PING_URL, { cache: "no-store", credentials: "same-origin" }).then(function (
         response
       ) {
-        return response.ok;
+        if (!response.ok) return { alive: false, pid: null };
+        return response
+          .json()
+          .catch(function () {
+            return null;
+          })
+          .then(function (payload) {
+            return {
+              alive: true,
+              pid: payload && typeof payload.pid === "number" ? payload.pid : null,
+            };
+          });
       });
     }
 
@@ -3750,6 +3760,7 @@ window.__ModuleLoader__.load({
       var snapshot = snapshotState[0];
       var setSnapshot = snapshotState[1];
       var wrapRef = useRef(null);
+      var oldPidRef = useRef(null);
 
       // 弹层点外面 / 按 Esc 关掉；重启进行中不给关，怕主人看不到结果
       useEffect(
@@ -3788,12 +3799,14 @@ window.__ModuleLoader__.load({
                 return;
               }
               pingHost()
-                .then(function (alive) {
-                  if (!alive) {
+                .then(function (info) {
+                  if (!info || !info.alive) {
                     sawDown = true;
                     return;
                   }
-                  if (!sawDown) return;
+                  var pidChanged =
+                    info.pid !== null && oldPidRef.current !== null && info.pid !== oldPidRef.current;
+                  if (!sawDown && !pidChanged) return;
                   clearInterval(timer);
                   window.location.reload();
                 })
@@ -3813,10 +3826,11 @@ window.__ModuleLoader__.load({
 
       function fire() {
         setError("");
+        oldPidRef.current = snapshot && typeof snapshot.pid === "number" ? snapshot.pid : null;
         setPhase("running");
         requestRestart()
-          .then(function () {
-            /* 后续交给轮询 */
+          .then(function (payload) {
+            if (payload && typeof payload.pid === "number") oldPidRef.current = payload.pid;
           })
           .catch(function (failure) {
             setError(String((failure && failure.message) || failure));

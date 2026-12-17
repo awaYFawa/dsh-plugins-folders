@@ -22,8 +22,8 @@ const RESTART_PATH = '/plugins-folders/restart';
 const PING_PATH = '/plugins-folders/ping';
 /** 重启前的对话盘点：界面上先列清单，主人点确认才真的重启。 */
 const SESSIONS_PATH = '/plugins-folders/sessions';
-/** 默认留 4 秒：让 202 响应先回到浏览器、界面切到“重启中”。 */
-const RESTART_DELAY_SECONDS = 4;
+/** 默认留 300ms：足够本地回环 202 响应送达浏览器、界面切到“重启中”。 */
+const RESTART_DELAY_MS = 300;
 /** 打包目录里随包分发的重启脚本。 */
 const RESTART_SCRIPT = fileURLToPath(new URL('./restart.ps1', import.meta.url));
 /** 找不到进程可执行文件时的兜底（本机安装位置）。 */
@@ -121,7 +121,7 @@ function spawnLog(message) {
 }
 
 /** 起一个脱离当前进程的 PowerShell，由它稍后关掉 Harness 再重新拉起。 */
-function armRestart(delaySeconds) {
+function armRestart(delayMs) {
   if (!existsSync(RESTART_SCRIPT)) throw new Error(`缺少重启脚本：${RESTART_SCRIPT}`);
   const exe = resolveLauncherExe();
   const args = [
@@ -131,8 +131,8 @@ function armRestart(delaySeconds) {
     'Bypass',
     '-File',
     RESTART_SCRIPT,
-    '-DelaySeconds',
-    String(delaySeconds),
+    '-DelayMs',
+    String(delayMs),
   ];
   if (exe) args.push('-Exe', exe);
   // 实测（Windows + Electron 主进程里 spawn）：
@@ -158,14 +158,22 @@ function armRestart(delaySeconds) {
   return { pid: child.pid, exe, script: RESTART_SCRIPT };
 }
 
-function readDelay(rawUrl) {
+function readDelayMs(rawUrl) {
   try {
     const query = new URL(String(rawUrl || ''), 'http://127.0.0.1').searchParams;
-    const value = Number(query.get('delay'));
-    if (!Number.isFinite(value)) return RESTART_DELAY_SECONDS;
-    return Math.min(30, Math.max(2, Math.round(value)));
+    const msRaw = query.get('delayMs');
+    if (msRaw !== null && msRaw !== '') {
+      const ms = Number(msRaw);
+      if (Number.isFinite(ms)) return Math.min(30000, Math.max(0, Math.round(ms)));
+    }
+    const secRaw = query.get('delay');
+    if (secRaw !== null && secRaw !== '') {
+      const sec = Number(secRaw);
+      if (Number.isFinite(sec)) return Math.min(30000, Math.max(0, Math.round(sec * 1000)));
+    }
+    return RESTART_DELAY_MS;
   } catch (error) {
-    return RESTART_DELAY_SECONDS;
+    return RESTART_DELAY_MS;
   }
 }
 
@@ -352,10 +360,10 @@ export function apply(ctx) {
               sendJson(res, 405, { ok: false, error: 'method not allowed' });
               return;
             }
-            const delay = readDelay(req.url);
+            const delayMs = readDelayMs(req.url);
             let armed = null;
             try {
-              armed = armRestart(delay);
+              armed = armRestart(delayMs);
             } catch (error) {
               sendJson(res, 500, {
                 ok: false,
@@ -365,7 +373,8 @@ export function apply(ctx) {
             }
             sendJson(res, 202, {
               ok: true,
-              delay,
+              delay: Math.round((delayMs / 1000) * 100) / 100,
+              delayMs,
               pid: process.pid,
               launcher: armed.pid,
               exe: armed.exe || null,
