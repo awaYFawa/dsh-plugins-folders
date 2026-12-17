@@ -3,6 +3,13 @@
 All notable changes to **dsh-plugins-folders** are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [SemVer](https://semver.org/).
 
+## [1.4.0] — 2026-12-17
+
+### Changed
+
+- 插件包名前缀从 `@dsh-user/` 更改为 `@YFawa/`（`@YFawa/dsh-plugins-folders`）。
+- 一键重启改为按需询问：重启前检查运行中的智能体，无智能体在工作时直接重启，仅在存在运行中智能体（或无法读取状态）时弹窗确认。
+
 ## [1.3.1] — 2026-12-17
 
 ### Performance
