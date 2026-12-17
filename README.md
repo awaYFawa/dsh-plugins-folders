@@ -41,7 +41,7 @@ dsh plugin --profile web add .
 ### 卸载
 
 ```powershell
-dsh plugin --profile web rm @dsh-user/dsh-plugins-folders
+dsh plugin --profile web rm @YFawa/dsh-plugins-folders
 ```
 
 分组数据存在浏览器 `localStorage` 里，卸载插件不会自动清掉；想清干净就在浏览器控制台删掉下面两节列出的两个键。

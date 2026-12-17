@@ -1,5 +1,5 @@
 /**
- * @dsh-user/dsh-plugins-folders — 浏览器半边（client bundle）
+ * @YFawa/dsh-plugins-folders — 浏览器半边（client bundle）
  *
  * 右下角浮动按钮 → 右侧抽屉：用文件夹给已安装插件分类，并直接管理它们的开关。
  *
@@ -14,7 +14,7 @@
  * 会作为提示显示（例如需要重启）。
  */
 window.__ModuleLoader__.load({
-  id: "@dsh-user/dsh-plugins-folders",
+  id: "@YFawa/dsh-plugins-folders",
   factory: (require) => {
     var module = { exports: {} };
     var exports = module.exports;
@@ -31,7 +31,7 @@ window.__ModuleLoader__.load({
     var STORAGE_KEY = "dsh.plugins-folders.v1";
     var RECORD_KEY = "dsh.plugins-folders.uninstalled.v1";
     var MOTION_KEY = "dsh.plugins-folders.motion.v1";
-    var SELF = "@dsh-user/dsh-plugins-folders";
+    var SELF = "@YFawa/dsh-plugins-folders";
 
     function readMotionMode() {
       try {
@@ -3824,9 +3824,10 @@ window.__ModuleLoader__.load({
         [phase]
       );
 
-      function fire() {
+      function fire(initialSnapshot) {
+        var snap = initialSnapshot && typeof initialSnapshot.pid === "number" ? initialSnapshot : snapshot;
         setError("");
-        oldPidRef.current = snapshot && typeof snapshot.pid === "number" ? snapshot.pid : null;
+        oldPidRef.current = snap && typeof snap.pid === "number" ? snap.pid : null;
         setPhase("running");
         requestRestart()
           .then(function (payload) {
@@ -3838,13 +3839,25 @@ window.__ModuleLoader__.load({
           });
       }
 
-      // 点按钮先不重启：把还活着的对话抓回来，让主人看过清单再点确认
+      // 点按钮先查一下：没有智能体在工作时直接重启，有运行中的智能体再弹窗确认
       function beginCheck() {
         setError("");
         setSnapshot(null);
         setPhase("checking");
         requestSessions()
           .then(function (payload) {
+            var runningCount =
+              payload && payload.counts && typeof payload.counts.running === "number"
+                ? payload.counts.running
+                : payload && Array.isArray(payload.sessions)
+                  ? payload.sessions.filter(function (item) {
+                      return item && item.status === "running";
+                    }).length
+                  : 0;
+            if (runningCount === 0) {
+              fire(payload);
+              return;
+            }
             setSnapshot(payload);
             setPhase("check");
           })

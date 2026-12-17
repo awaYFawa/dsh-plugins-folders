@@ -41,7 +41,7 @@ Restart `dsh web` afterwards. The plugin is plain ESM with no runtime dependenci
 ### Uninstall
 
 ```powershell
-dsh plugin --profile web rm @dsh-user/dsh-plugins-folders
+dsh plugin --profile web rm @YFawa/dsh-plugins-folders
 ```
 
 Grouping data lives in the browser's `localStorage` and survives plugin removal; clear the two keys listed below if you want it gone.

@@ -1,4 +1,4 @@
-﻿# 一键重启 DeepSeek Harness —— 由 @dsh-user/dsh-plugins-folders 的宿主半边拉起。
+﻿# 一键重启 DeepSeek Harness —— 由 @YFawa/dsh-plugins-folders 的宿主半边拉起。
 #
 # 为什么要在外部脚本里做：界面上的按钮跑在 Harness 进程内部，自己关不掉自己也拉不活自己。
 # 宿主（index.js）用 `cmd /c start /min powershell.exe ...` 起它，进程独立于 Harness，
