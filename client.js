@@ -825,10 +825,11 @@ window.__ModuleLoader__.load({
       ".pf-root .pf-card[data-open='true'] .pf-caret{transform:rotate(90deg);color:var(--dsw-alias-brand-primary)}",
       ".pf-spring-body{display:block;overflow:hidden;contain:layout style;will-change:height,opacity}",
       ".pf-spring-inner{display:block;padding-top:0}",
-      ".pf-rows{--pf-tree-c:color-mix(in srgb,var(--dsw-alias-brand-primary) 28%,var(--dsw-alias-border-l2));position:relative;display:flex;flex-direction:column;gap:3px;padding:2px 0 5px 24px}",
-      ".pf-rows::before{content:'';position:absolute;left:13.5px;top:-3px;width:1px;height:calc(var(--pf-trunk-h,0px) + 3.5px);background:var(--pf-tree-c);opacity:.85;pointer-events:none}",
+      ".pf-rows{--pf-tree-c:color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,var(--dsw-alias-bg-layer-1,#fff));position:relative;display:flex;flex-direction:column;gap:3px;padding:2px 0 5px 32px}",
+      "body[data-ds-dark-theme] .pf-rows{--pf-tree-c:color-mix(in srgb,var(--dsw-alias-brand-primary) 28%,#191b1f)}",
+      ".pf-rows::before{content:'';position:absolute;left:calc(var(--pf-trunk-x,20px) - .5px);top:-3px;width:1px;height:max(0px,calc(var(--pf-trunk-h,0px) - 4px));background:var(--pf-tree-c);pointer-events:none}",
       ".pf-row{position:relative;padding:8px 8px;border-radius:10px;content-visibility:visible;transition:background-color .18s var(--pf-out),box-shadow .18s var(--pf-out)}",
-      ".pf-row::before{content:'';position:absolute;left:-10.5px;top:50%;width:8.5px;height:1px;background:var(--pf-tree-c);opacity:.85;pointer-events:none}",
+      ".pf-row::before{content:'';position:absolute;left:calc(var(--pf-trunk-x,20px) - 32.5px);top:calc(50% - 10.5px);width:10px;height:11px;border-left:1px solid var(--pf-tree-c);border-bottom:1px solid var(--pf-tree-c);border-bottom-left-radius:7px;box-sizing:border-box;pointer-events:none}",
       ".pf-root .pf-row:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}",
       ".pf-row[data-enabled='true'] .pf-art{box-shadow:inset 0 0 0 .75px color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,transparent)}",
       ".pf-switch{transition:background-color .22s var(--pf-out),filter .16s var(--pf-out)}",
@@ -1008,6 +1009,16 @@ window.__ModuleLoader__.load({
           function syncTrunk() {
             var rowsEl = inner.querySelector(".pf-rows");
             if (!rowsEl) return;
+            var card = inner.closest(".pf-card");
+            var caret = card ? card.querySelector(".pf-caret") : null;
+            if (caret) {
+              var cRect = caret.getBoundingClientRect();
+              var rRect = rowsEl.getBoundingClientRect();
+              if (cRect.width > 0 && rRect.width > 0) {
+                var cx = Math.round((cRect.left + cRect.width / 2 - rRect.left) * 2) / 2;
+                rowsEl.style.setProperty("--pf-trunk-x", cx + "px");
+              }
+            }
             var lastRow = rowsEl.lastElementChild;
             if (!lastRow) {
               rowsEl.style.setProperty("--pf-trunk-h", "0px");
