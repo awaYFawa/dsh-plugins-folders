@@ -3,6 +3,16 @@
 All notable changes to **dsh-plugins-folders** are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [SemVer](https://semver.org/).
 
+## [1.3.1] — 2026-12-17
+
+### Performance
+
+- 全面优化一键重启 Harness 耗时（从 ~19–20s 降至 ~3–4s）：
+  - 默认触发延迟由 `4s` 降至 `300ms`（保留 `?delay=` 与 `-DelaySeconds` 向后兼容）。
+  - `WM_CLOSE` 后改为 `100ms` 轮询，窗口句柄消失后再留 `250ms` 刷盘即转强杀（总上限 `800ms`，消除 `8s` 固定空等）。
+  - 强杀后改为 `50ms` 轮询确认进程清空即继续（消除 `3s` 硬睡），同步清锁后立即拉起新实例（消除 `2s` 硬睡），窗口就绪探测步长由 `2s` 改为 `250ms`。
+  - 前端自动刷新轮询初始等待由 `4s` 降至 `800ms`，轮询间隔由 `1.5s` 降至 `400ms`，并通过宿主 `pid` 变化即时触发重载。
+
 ## [1.3.0] — 2026-12-17
 
 ### Added
