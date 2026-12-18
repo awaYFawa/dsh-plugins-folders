@@ -3,6 +3,12 @@
 All notable changes to **dsh-plugins-folders** are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [SemVer](https://semver.org/).
 
+## [1.4.1] — 2026-12-19
+
+### Security
+
+- 为全部 3 条 Host HTTP 路由（`/plugins-folders/ping`、`/plugins-folders/sessions`、`/plugins-folders/restart`）补齐 DSH 宿主路由准入门禁：声明 `auth: 'required'`，在 DSH 0.3+ 上校验已准入 `owner` Peer，在 DSH 0.2.x 上回退调用 `connection.requestRejection(req)` / `connection.admit(req)`，缺少准入钩子时默认拒绝（403）；并声明 `engines.dsh: ">=0.2.3"`。
+
 ## [1.4.0] — 2026-12-17
 
 ### Changed

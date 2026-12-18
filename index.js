@@ -255,6 +255,71 @@ export function collectOpenSessions(ctx) {
   return { ok: true, at: Date.now(), pid: process.pid, counts, sessions };
 }
 
+function checkRouteAdmission(ctx, req, res, peer) {
+  // DSH 0.3+: WebServer enforces `auth: 'required'` via `webserver/authorize`
+  // and passes the admitted Peer directly as the 3rd handler argument.
+  if (peer !== undefined && peer !== null) {
+    if (!peer.principal || peer.principal.kind !== 'owner') {
+      req.resume();
+      sendJson(res, 403, { ok: false, error: 'owner access required' });
+      return false;
+    }
+    return true;
+  }
+  // DSH 0.2.x fallback: invoke Host connection admission hooks directly.
+  let connection = null;
+  try {
+    connection = ctx.get('connection');
+  } catch {
+    connection = null;
+  }
+  if (connection && typeof connection.requestRejection === 'function') {
+    const rejection = connection.requestRejection(req);
+    if (rejection) {
+      const status =
+        typeof rejection === 'number'
+          ? rejection
+          : typeof rejection.status === 'number'
+            ? rejection.status
+            : 403;
+      req.resume();
+      sendJson(res, status, { ok: false, error: 'forbidden' });
+      return false;
+    }
+    return true;
+  }
+  if (connection && typeof connection.admit === 'function') {
+    const decision = connection.admit(req);
+    if (decision === true) return true;
+    if (decision && typeof decision === 'object') {
+      if (typeof decision.rejection === 'number') {
+        req.resume();
+        sendJson(res, decision.rejection, { ok: false, error: 'forbidden' });
+        return false;
+      }
+      if (decision.ok === false || (typeof decision.status === 'number' && decision.status >= 400)) {
+        req.resume();
+        sendJson(res, typeof decision.status === 'number' ? decision.status : 403, {
+          ok: false,
+          error: 'forbidden',
+        });
+        return false;
+      }
+      if (decision.ok === true || decision.peer !== undefined || decision.principal !== undefined) {
+        return true;
+      }
+    }
+    const status = typeof decision === 'number' && decision >= 400 ? decision : 403;
+    req.resume();
+    sendJson(res, status, { ok: false, error: 'forbidden' });
+    return false;
+  }
+  // Fail closed when neither WebServer peer admission nor connection hooks exist.
+  req.resume();
+  sendJson(res, 403, { ok: false, error: 'route admission unavailable' });
+  return false;
+}
+
 /**
  * @param {any} ctx
  */
@@ -328,14 +393,16 @@ export function apply(ctx) {
       const routes = [
         {
           path: PING_PATH,
-          handler: (req, res) => {
+          handler: (req, res, peer) => {
+            if (!checkRouteAdmission(scope, req, res, peer)) return;
             req.resume();
             sendJson(res, 200, { ok: true, pid: process.pid, at: Date.now() });
           },
         },
         {
           path: SESSIONS_PATH,
-          handler: (req, res) => {
+          handler: (req, res, peer) => {
+            if (!checkRouteAdmission(scope, req, res, peer)) return;
             req.resume();
             if (req.method !== 'GET') {
               res.setHeader('allow', 'GET');
@@ -353,7 +420,8 @@ export function apply(ctx) {
         },
         {
           path: RESTART_PATH,
-          handler: (req, res) => {
+          handler: (req, res, peer) => {
+            if (!checkRouteAdmission(scope, req, res, peer)) return;
             req.resume();
             if (req.method !== 'POST') {
               res.setHeader('allow', 'POST');
@@ -385,7 +453,14 @@ export function apply(ctx) {
 
       for (const route of routes) {
         try {
-          disposers.push(webServer.register({ kind: 'exact', path: route.path, handler: route.handler }));
+          disposers.push(
+            webServer.register({
+              kind: 'exact',
+              path: route.path,
+              auth: 'required',
+              handler: route.handler,
+            })
+          );
         } catch (error) {
           spawnLog(`host-inject register ${route.path} threw: ${describeError(error)}`);
         }
