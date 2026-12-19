@@ -404,6 +404,9 @@ window.__ModuleLoader__.load({
       return result;
     }
 
+    // Reserve packages before React commits busy flags. Share the FIFO across remounts.
+    var reserved = new Set();
+    var writeQueue = Promise.resolve();
     var scanCache = null;
     var inflightRemote = null;
     var CACHE_TTL_MS = 30000;
@@ -512,8 +515,8 @@ window.__ModuleLoader__.load({
       }
       return Promise.resolve().then(function () { return manager.setBundleEnabled(name, enabled); }).then(function (answer) {
         var result = checkChange(unwrapRemote(answer, "启用/停用失败"));
-        if (result && result.application === "restart-required") return { restart: true };
-        if (!result || result.application !== "applied") throw new Error("Unconfirmed change");
+        if (!result || result.error || (result.application !== "applied" &&
+            result.application !== "restart-required")) throw new Error("Unconfirmed change");
         return result;
       });
     }
@@ -1743,8 +1746,8 @@ window.__ModuleLoader__.load({
       var query = queryState[0];
       var setQuery = queryState[1];
 
-      var installing = useRef(null);
-      if (!installing.current) installing.current = new Set();
+      var actionSeq = useRef(0);
+      var savedTimers = useRef(new Map());
       var recordsState = useState(readRecords);
       var records = recordsState[0];
       var setRecords = recordsState[1];
@@ -2136,12 +2139,14 @@ window.__ModuleLoader__.load({
       }
 
       function markRowSaved(name) {
+        clearTimeout(savedTimers.current.get(name));
         setRowSaved(function (prev) {
           var next = assign({}, prev);
           next[name] = true;
           return next;
         });
-        setTimeout(function () {
+        savedTimers.current.set(name, setTimeout(function () {
+          savedTimers.current.delete(name);
           if (!aliveRef.current) return;
           setRowSaved(function (prev) {
             if (!prev[name]) return prev;
@@ -2149,7 +2154,7 @@ window.__ModuleLoader__.load({
             delete next[name];
             return next;
           });
-        }, 1200);
+        }, 1200));
       }
 
       function triggerInvalid(fieldKey) {
@@ -2172,123 +2177,104 @@ window.__ModuleLoader__.load({
         }, 550);
       }
 
-      /** 执行一批开关变更；pairs: [{ name, enabled }]，undoFrom 记录操作前的状态。 */
-      function applyStates(pairs, undoFrom) {
-        var targets = pairs.filter(function (pair) {
-          var item = known[pair.name];
-          return item && !item.readOnly && !scan.readOnly;
+      function isReserved(name) {
+        return reserved.has(name);
+      }
+
+      function enqueueWrite(names, run, optimistic) {
+        if (!names.length || names.some(isReserved)) return;
+        var id = ++actionSeq.current;
+        var pending = {};
+        names.forEach(function (name) {
+          reserved.add(name);
+          pending[name] = true;
         });
-        if (targets.length === 0) return;
+        function clear(prev) {
+          var next = assign({}, prev);
+          names.forEach(function (name) { delete next[name]; });
+          return next;
+        }
+        function latest() {
+          return aliveRef.current && actionSeq.current === id;
+        }
         setNotice("");
         setAsk(null);
-
-        // 1. 乐观界面：点击瞬间先翻 UI 状态并清旧错误
-        var prevSnapshot = {};
-        var optimisticMap = {};
-        var pending = {};
-        targets.forEach(function (pair) {
-          prevSnapshot[pair.name] = known[pair.name].enabled === true;
-          optimisticMap[pair.name] = pair.enabled === true;
-          pending[pair.name] = true;
+        setBusy(function (prev) { return assign({}, prev, pending); });
+        var timer;
+        if (optimistic) {
+          optimistic();
+          timer = setTimeout(function () {
+            if (aliveRef.current) setDelayedBusy(function (prev) { return assign({}, prev, pending); });
+          }, 300);
+        }
+        var job = writeQueue.then(function () {
+          return run(latest);
+        }).finally(function () {
+          clearTimeout(timer);
+          names.forEach(function (name) { reserved.delete(name); });
+          if (!aliveRef.current) return;
+          setBusy(clear);
+          if (optimistic) setDelayedBusy(clear);
+          if (latest()) setSelected({});
         });
-        patchScanEnabled(optimisticMap);
-        setRowErrors(function (prev) {
-          var next = assign({}, prev);
-          targets.forEach(function (pair) {
-            delete next[pair.name];
-          });
-          return next;
-        });
-        setBusy(function (prev) {
-          return assign({}, prev, pending);
-        });
+        // A rejected job must never poison the next one.
+        writeQueue = job.catch(function () {});
+        return job;
+      }
 
-        // 2. DawnUI 300ms 延迟阈值：快网不闪 spinner，超过 300ms 才显露
-        var spinnerDone = false;
-        var spinnerTimer = setTimeout(function () {
-          if (spinnerDone || !aliveRef.current) return;
-          setDelayedBusy(function (prev) {
-            return assign({}, prev, pending);
-          });
-        }, 300);
-
-        var failures = [];
-        var changed = {};
-        if (undoFrom) setUndo(null);
-        var restarts = 0;
-        var cursor = 0;
-        var step = function () {
-          if (cursor >= targets.length) {
-            spinnerDone = true;
-            clearTimeout(spinnerTimer);
-            if (!aliveRef.current) return;
-            setBusy(function (prev) {
-              var next = assign({}, prev);
-              targets.forEach(function (pair) {
-                delete next[pair.name];
-              });
-              return next;
-            });
-            setDelayedBusy(function (prev) {
-              var next = assign({}, prev);
-              targets.forEach(function (pair) {
-                delete next[pair.name];
-              });
-              return next;
-            });
-            setSelected({});
-            var names = Object.keys(changed);
-            if (names.length) {
-              setUndo({ kind: "toggle", names: names, from: changed, count: names.length });
+      function applyStates(pairs, undoable) {
+        var before = Object.create(null);
+        var updates = Object.create(null);
+        pairs.forEach(function (pair) {
+          var item = known[pair.name];
+          if (!item || item.readOnly || scan.readOnly) return;
+          before[pair.name] = item.enabled === true;
+          updates[pair.name] = pair.enabled === true;
+        });
+        var names = Object.keys(updates);
+        return enqueueWrite(names, async function (latest) {
+          var failures = [];
+          var changed = Object.create(null);
+          var restart = false;
+          for (let name of names) {
+            if (before[name] === updates[name]) continue;
+            try {
+              var result = await callSetEnabled(name, updates[name]);
+              if (result.application === "restart-required") restart = true;
+              if (undoable && result.changed === true) changed[name] = before[name];
+              if (aliveRef.current) markRowSaved(name);
+            } catch (error) {
+              var message = String((error && error.message) || error || "unknown");
+              failures.push(name + "：" + message);
+              if (!aliveRef.current) continue;
+              patchScanEnabled({ [name]: before[name] });
+              const rowError = { [name]: { message: message, targetEnabled: updates[name] } };
+              setRowErrors(function (prev) { return assign({}, prev, rowError); });
             }
-            var messages = failures.slice(0, 3);
-            if (restarts > 0) messages.push(copy.restartHint);
-            if (messages.length > 0) {
-              setNotice(messages.join("；") + (failures.length > 3 ? "；…" : ""));
-            }
-            return;
           }
-          var pair = targets[cursor];
-          cursor += 1;
-          callSetEnabled(pair.name, pair.enabled)
-            .then(function (result) {
-              if (!aliveRef.current) return;
-              if (result && result.restart === true) restarts += 1;
-              if (undoFrom && undoFrom[pair.name] !== pair.enabled) {
-                changed[pair.name] = undoFrom[pair.name];
-              }
-              markRowSaved(pair.name);
-            })
-            .catch(function (error) {
-              if (!aliveRef.current) return;
-              var errMsg = String((error && error.message) || error || "unknown");
-              failures.push(pair.name + "：" + errMsg);
-              // 失败立即回滚该项并记录行内重试信息
-              var rollback = {};
-              rollback[pair.name] = prevSnapshot[pair.name];
-              patchScanEnabled(rollback);
-              setRowErrors(function (prev) {
-                var next = assign({}, prev);
-                next[pair.name] = { message: errMsg, targetEnabled: pair.enabled === true };
-                return next;
-              });
-            })
-            .then(step);
-        };
-        step();
+          if (!latest()) return;
+          var completed = Object.keys(changed);
+          if (completed.length) {
+            setUndo({ kind: "toggle", names: completed, from: changed, count: completed.length });
+          }
+          var messages = failures.slice(0, 3);
+          if (restart) messages.push(copy.restartHint);
+          if (messages.length) setNotice(messages.join("；") + (failures.length > 3 ? "；…" : ""));
+        }, function () {
+          setUndo(null);
+          patchScanEnabled(updates);
+          setRowErrors(function (prev) {
+            var next = assign({}, prev);
+            names.forEach(function (name) { delete next[name]; });
+            return next;
+          });
+        });
       }
 
       function applyBatch(names, enabled) {
-        var from = {};
-        names.forEach(function (name) {
-          if (known[name]) from[name] = known[name].enabled === true;
-        });
-        applyStates(
-          names.map(function (name) {
-            return { name: name, enabled: enabled };
-          }),
-          from
-        );
+        return applyStates(names.map(function (name) {
+          return { name: name, enabled: enabled };
+        }), true);
       }
 
       function toggleOne(item) {
@@ -2315,7 +2301,7 @@ window.__ModuleLoader__.load({
         var targets = members.filter(function (member) {
           return !member.readOnly;
         });
-        if (targets.length === 0) return;
+        if (scan.readOnly || !targets.length || targets.some(function (m) { return isReserved(m.name); })) return;
         var enabledCount = 0;
         for (var i = 0; i < targets.length; i += 1) {
           if (targets[i].enabled === true) enabledCount += 1;
@@ -2347,14 +2333,12 @@ window.__ModuleLoader__.load({
         }
         var mem = groupMixRef.current[groupId];
         if (mem) {
-          var from = {};
           var pairs = [];
           targets.forEach(function (m) {
-            from[m.name] = m.enabled === true;
             pairs.push({ name: m.name, enabled: mem[m.name] === true });
           });
           delete groupMixRef.current[groupId];
-          applyStates(pairs, from);
+          applyStates(pairs, true);
           return;
         }
         applyBatch(
@@ -2541,6 +2525,7 @@ window.__ModuleLoader__.load({
         setAsk(null);
         setMenu(null);
         setSelected({});
+        actionSeq.current += 1;
         setUndo({ kind: "move", names: names.slice(), from: from, count: names.length });
       }
 
@@ -2563,7 +2548,7 @@ window.__ModuleLoader__.load({
 
       function undoLast() {
         var action = undo;
-        if (!action) return;
+        if (!action || reserved.size) return;
         setUndo(null);
         if (action.kind === "toggle") {
           applyStates(
@@ -2610,11 +2595,15 @@ window.__ModuleLoader__.load({
           return name !== SELF && item && !item.readOnly && !scan.readOnly;
         });
         setAsk(null);
-        if (targets.length === 0) return;
-        var pending = {};
-        targets.forEach(function (name) { pending[name] = true; });
-        setBusy(pending);
-        setNotice("");
+        targets = Array.from(new Set(targets));
+        var job = enqueueWrite(targets, function (latest) {
+          return removeTargets(manager, targets, latest);
+        });
+        if (job) setUndo(null);
+        return job;
+      }
+
+      async function removeTargets(manager, targets, latest) {
         var failures = [];
         var succeeded = [];
         try {
@@ -2632,7 +2621,7 @@ window.__ModuleLoader__.load({
           }
           if (succeeded.length) {
             commit({
-              folders: folders.map(function (folder) {
+              folders: readStore().folders.map(function (folder) {
                 return {
                   id: folder.id,
                   name: folder.name,
@@ -2643,27 +2632,26 @@ window.__ModuleLoader__.load({
               }),
             });
           }
-          setNotice(failures.length ? copy.refreshBeforeRemove + failures.join(", ") : copy.uninstallRecorded);
+          if (latest()) setNotice(failures.length ? copy.refreshBeforeRemove + failures.join(", ") : copy.uninstallRecorded);
         } catch (error) {
-          setNotice(copy.refreshBeforeRemove + targets.join(", "));
+          if (latest()) setNotice(copy.refreshBeforeRemove + targets.join(", "));
         } finally {
-          setBusy({});
-          setSelected({});
-          setUndo(null);
           setReload(function (value) { return value + 1; });
         }
       }
 
       async function reinstall(record) {
-        if (installing.current.has(record.name)) return;
         var plan = Object.prototype.hasOwnProperty.call(record, "plan") && record.plan;
         if (!plan) {
           setNotice(copy.chooseSource);
           return;
         }
-        installing.current.add(record.name);
-        setNotice("");
-        setBusy(function (prev) { return assign({}, prev, { [record.name]: true }); });
+        return enqueueWrite([record.name], function (latest) {
+          return installTarget(record, plan, latest);
+        });
+      }
+
+      async function installTarget(record, plan, latest) {
         try {
           var result = await installRecorded(getManager(), record, plan);
           var next = loadRecords().filter(function (entry) {
@@ -2671,18 +2659,16 @@ window.__ModuleLoader__.load({
               entry.spec !== record.spec || entry.version !== record.version;
           });
           setRecords(writeRecords(next));
-          if (result.application === "restart-required") setNotice(copy.restartHint);
+          if (latest() && result.application === "restart-required") setNotice(copy.restartHint);
         } catch (error) {
-          setNotice(record.name + " · " + copy.installUnverified);
+          if (latest()) setNotice(record.name + " · " + copy.installUnverified);
         } finally {
-          installing.current.delete(record.name);
-          setBusy(function (prev) { return assign({}, prev, { [record.name]: false }); });
           setReload(function (value) { return value + 1; });
         }
       }
 
       function forgetRecord(name) {
-        if (installing.current.has(name)) return;
+        if (isReserved(name)) return;
         try {
           setRecords(writeRecords(loadRecords().filter(function (record) { return record.name !== name; })));
         } catch (error) {
@@ -2915,6 +2901,7 @@ window.__ModuleLoader__.load({
                     {
                       type: "button",
                       className: "pf-retry-link",
+                      disabled: pending || locked,
                       onClick: function (event) {
                         event.stopPropagation();
                         applyBatch([item.name], rowErr.targetEnabled);
@@ -3054,7 +3041,8 @@ window.__ModuleLoader__.load({
                 style: { "--pf-ratio": String(ratio) },
                 "data-state": allOn ? "all" : someOn ? "some" : "none",
                 "aria-checked": allOn ? "true" : someOn ? "mixed" : "false",
-                disabled: manageable.length === 0 || scan.readOnly,
+                disabled: manageable.length === 0 || scan.readOnly || (reserved.size > 0 &&
+                  manageable.some(function (member) { return isReserved(member.name); })),
                 title: allOn ? copy.groupOff : copy.groupOn,
                 "aria-label": allOn ? copy.groupOff : copy.groupOn,
                 onClick: function (event) {
@@ -3314,7 +3302,7 @@ window.__ModuleLoader__.load({
         var batch = menu.batch === true;
         if (menu.kind === "context") {
           var target = known[menu.name];
-          var lockedRow = !target || target.readOnly || scan.readOnly || menu.name === SELF;
+          var lockedRow = busy[menu.name] === true || !target || target.readOnly || scan.readOnly || menu.name === SELF;
           return h(
             "div",
             {
