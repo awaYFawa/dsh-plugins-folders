@@ -620,8 +620,6 @@ window.__ModuleLoader__.load({
       return { kind: /\.(?:tgz|tar\.gz)(?:#|$)/.test(spec) ? "tarball" : "git", spec: spec };
     }
 
-    var plans = new WeakMap();
-
     function historyEntry(bundle, item) {
       var target = bundle.installTarget || {};
       var version = bundle.version || (!bundle.source && target.version);
@@ -639,7 +637,8 @@ window.__ModuleLoader__.load({
         registry: source && source.registry || "",
         at: Date.now(),
       };
-      if (source) plans.set(record, buildPlan(record, source));
+      // Derived options live only in memory. Never trust an options object from storage.
+      if (source) Object.defineProperty(record, "plan", { value: buildPlan(record, source) });
       return record;
     }
 
@@ -1127,6 +1126,8 @@ window.__ModuleLoader__.load({
             if (!rowsEl) return;
             var card = inner.closest(".pf-card");
             var caret = card ? card.querySelector(".pf-caret") : null;
+            var lastRow = rowsEl.lastElementChild;
+            var height = lastRow ? lastRow.offsetTop + lastRow.offsetHeight / 2 : 0;
             if (caret) {
               var cRect = caret.getBoundingClientRect();
               var rRect = rowsEl.getBoundingClientRect();
@@ -1135,13 +1136,7 @@ window.__ModuleLoader__.load({
                 rowsEl.style.setProperty("--pf-trunk-x", cx + "px");
               }
             }
-            var lastRow = rowsEl.lastElementChild;
-            if (!lastRow) {
-              rowsEl.style.setProperty("--pf-trunk-h", "0px");
-              return;
-            }
-            var h = Math.round((lastRow.offsetTop + lastRow.offsetHeight / 2) * 2) / 2;
-            rowsEl.style.setProperty("--pf-trunk-h", h + "px");
+            rowsEl.style.setProperty("--pf-trunk-h", height + "px");
           }
           syncMetrics();
           if (typeof ResizeObserver === "function") {
@@ -1272,7 +1267,7 @@ window.__ModuleLoader__.load({
       return h(
         "div",
         { ref: bodyRef, className: "pf-spring-body" },
-        h("div", { ref: innerRef, className: "pf-spring-inner" }, props.children)
+        h("div", { ref: innerRef, className: "pf-spring-inner" }, props.children())
       );
     }
 
@@ -1316,6 +1311,7 @@ window.__ModuleLoader__.load({
       return FALLBACK_GRADIENTS[Math.abs(acc) % FALLBACK_GRADIENTS.length];
     }
 
+    var searchText = new WeakMap();
     var artwork = new WeakMap();
     function pickSemanticArt(item) {
       var cached = artwork.get(item);
@@ -2014,10 +2010,12 @@ window.__ModuleLoader__.load({
       var searching = needle.length > 0;
 
       function matchItem(item) {
-        if (!needle) return true;
-        return (
-          ((item.title || "") + "\n" + (item.name || "") + "\n" + (item.description || "")).toLowerCase().indexOf(needle) >= 0
-        );
+        var text = searchText.get(item);
+        if (text === undefined) {
+          text = (item.title + "\n" + item.name + "\n" + item.description).toLowerCase();
+          searchText.set(item, text);
+        }
+        return text.indexOf(needle) >= 0;
       }
 
       var filteredView = useMemo(
@@ -2659,7 +2657,7 @@ window.__ModuleLoader__.load({
 
       async function reinstall(record) {
         if (installing.current.has(record.name)) return;
-        var plan = plans.get(record);
+        var plan = record.plan;
         if (!plan) {
           setNotice(copy.chooseSource);
           return;
@@ -3083,15 +3081,13 @@ window.__ModuleLoader__.load({
           h(
             SpringFolderBody,
             { open: open, reduced: reducedMotion },
-            members.length === 0
-              ? h("div", { className: "pf-empty" }, emptyText)
-              : h(
-                  "div",
-                  { className: "pf-rows" },
-                  (open ? shownMembers : members.slice(0, 20)).map(function (member, idx) {
-                    return renderRow(member, currentFolderId, idx);
-                  })
-                )
+            function () {
+              if (!members.length) return h("div", { className: "pf-empty" }, emptyText);
+              var rows = open ? shownMembers : members.slice(0, 20);
+              return h("div", { className: "pf-rows" }, rows.map(function (member, idx) {
+                return renderRow(member, currentFolderId, idx);
+              }));
+            }
           )
         );
       }
@@ -3260,6 +3256,7 @@ window.__ModuleLoader__.load({
       function renderUninstalled() {
         if (records.length === 0 || visibleRecords.length === 0) return null;
         var open = isOpen("__removed");
+        var shownRecords = open ? takeSlice(visibleRecords) : visibleRecords.slice(0, 20);
         var reducedMotion = isReducedMotion(props && props.motionMode);
         var ci = Math.min(cardOrder, 6);
         cardOrder += 1;
@@ -3306,7 +3303,9 @@ window.__ModuleLoader__.load({
           h(
             SpringFolderBody,
             { open: open, reduced: reducedMotion },
-            h("div", { className: "pf-rows" }, (open ? takeSlice(visibleRecords) : visibleRecords.slice(0, 20)).map(renderRecord))
+            function () {
+              return h("div", { className: "pf-rows" }, shownRecords.map(renderRecord));
+            }
           )
         );
       }
