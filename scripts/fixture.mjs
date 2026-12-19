@@ -62,10 +62,10 @@ export async function client(page, code = read('client.js')) {
   assert.ok(call, 'install call missing');
   const lookup = call.includes('plan.') ? 'const plan = record.plan;' : '';
   const script = code
-    .replace('var hasTop =', 'window.panel = { applyBatch, applyRemove, reinstall, undoLast, undo, records, notice, setQuery, busy, known, applyMove }; var hasTop =')
+    .replace('var hasTop =', 'window.panel = { scan, setReload, applyBatch, applyRemove, reinstall, undoLast, undo, records, notice, setQuery, busy, known, applyMove }; var hasTop =')
     .replace('return module.exports;', `
       ctxRef = window.mockCtx;
-      return { CSS, RestartButton, FoldersPanel, fetchRemoteDedup, fromRemote, sortMembers,
+      return { cache: () => scanCache, CSS, RestartButton, FoldersPanel, fetchRemoteDedup, fromRemote, sortMembers,
         readRecords, reset: () => { recordsCache = null; scanCache = null; storeCache = null; },
         resetRecords: () => { recordsCache = null; },
         lookup: (record, manager) => { ${lookup} return ${call}; } };

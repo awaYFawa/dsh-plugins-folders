@@ -89,6 +89,7 @@ window.__ModuleLoader__.load({
         items: "项",
         groupOn: "整组启用",
         groupOff: "整组停用",
+        staleScan: "无法刷新插件列表，当前快照仅供查看。",
         readOnly: "这个插件由上级配置接管，页面不能改它的开关",
         busy: "处理中…",
         done: "完成",
@@ -178,6 +179,7 @@ window.__ModuleLoader__.load({
         items: "items",
         groupOn: "Enable all",
         groupOff: "Disable all",
+        staleScan: "Could not refresh plugins. This snapshot is read-only.",
         readOnly: "A higher configuration layer owns this plugin's switch",
         busy: "Working…",
         done: "Done",
@@ -306,7 +308,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function itemFrom(name, meta, version, enabled, readOnlyReason) {
+    function itemFrom(name, meta, version, enabled, readOnlyReason, installTarget) {
       return {
         name: name,
         title: localeText(meta && meta.title) || shortName(name),
@@ -315,6 +317,7 @@ window.__ModuleLoader__.load({
         version: typeof version === "string" ? version : "",
         enabled: enabled === true,
         readOnly: typeof readOnlyReason === "string" && readOnlyReason.length > 0,
+        installTarget: installTarget || null,
         readOnlyReason: typeof readOnlyReason === "string" ? readOnlyReason : "",
       };
     }
@@ -340,10 +343,13 @@ window.__ModuleLoader__.load({
       if (!manager || typeof manager.listBundles !== "function") {
         throw new Error("remote.pluginManager 不可用");
       }
-      var pluginsCall = typeof manager.listPlugins === "function" ? manager.listPlugins() : null;
-      var outcome = await Promise.all([manager.listBundles({}), pluginsCall]);
+      // Consume both failures even if one adapter throws synchronously.
+      var pluginsCall = typeof manager.listPlugins === "function"
+        ? Promise.resolve().then(function () { return manager.listPlugins(); }) : null;
+      var bundlesCall = Promise.resolve().then(function () { return manager.listBundles({}); });
+      var outcome = await Promise.all([bundlesCall, pluginsCall]);
       var bundles = outcome[0];
-      if (!bundles || bundles.ok !== true) {
+      if (!bundles || bundles.ok !== true || !Array.isArray(bundles.value)) {
         var failure = bundles && bundles.error;
         throw new Error((failure && (failure.message || failure.code)) || "宿主没有返回插件列表");
       }
@@ -354,7 +360,7 @@ window.__ModuleLoader__.load({
           byEntry[live[index].entryId] = live[index];
         }
       }
-      var list = Array.isArray(bundles.value) ? bundles.value : [];
+      var list = bundles.value;
       var items = new Array(list.length);
       var count = 0;
       for (var position = 0; position < list.length; position += 1) {
@@ -377,7 +383,7 @@ window.__ModuleLoader__.load({
         if ((!meta || meta.description === undefined) && typeof bundle.description === "string") {
           meta = { title: meta && meta.title, description: bundle.description, icon: meta && meta.icon };
         }
-        items[count++] = itemFrom(bundle.name, meta, bundle.version, enabled, bundle.readOnlyReason);
+        items[count++] = itemFrom(bundle.name, meta, bundle.version, enabled, bundle.readOnlyReason, bundle.installTarget);
       }
       items.length = count;
       return { source: "remote", items: items };
@@ -409,6 +415,7 @@ window.__ModuleLoader__.load({
     var writeQueue = Promise.resolve();
     var scanCache = null;
     var inflightRemote = null;
+    var requestSeq = 0;
     var CACHE_TTL_MS = 30000;
     var FIRST_FRAME_ROWS = 10;
     var CHUNK_ROWS = 20;
@@ -424,6 +431,8 @@ window.__ModuleLoader__.load({
           x.enabled !== y.enabled ||
           x.version !== y.version ||
           x.readOnlyReason !== y.readOnlyReason ||
+          (x.installTarget !== y.installTarget &&
+            JSON.stringify(x.installTarget) !== JSON.stringify(y.installTarget)) ||
           x.title !== y.title ||
           x.icon !== y.icon ||
           x.description !== y.description
@@ -434,14 +443,19 @@ window.__ModuleLoader__.load({
       return true;
     }
 
+    function freshScan() {
+      return scanCache && !scanCache.readOnly && !reserved.size &&
+        Date.now() - scanCache.at < CACHE_TTL_MS;
+    }
+
     function getInitialScan() {
-      if (scanCache && Array.isArray(scanCache.items) && scanCache.items.length > 0) {
+      if (scanCache) {
         return {
           status: "ready",
           source: scanCache.source,
           items: scanCache.items,
           error: "",
-          readOnly: scanCache.readOnly === true,
+          readOnly: !freshScan(),
         };
       }
       var injected = fromInjection();
@@ -451,32 +465,47 @@ window.__ModuleLoader__.load({
       return { status: "loading", source: "", items: [], error: "", readOnly: false };
     }
 
+    // A successful inventory overlapping a write may describe the pre-write state.
+    // Sample again after the FIFO drains, unless a newer request already owns the cache.
+    async function readInventory(seq) {
+      while (seq === requestSeq) {
+        if (reserved.size) {
+          await writeQueue;
+          continue;
+        }
+        var queue = writeQueue;
+        var result = await fromRemote();
+        if (seq !== requestSeq) return null;
+        if (queue !== writeQueue) continue;
+        // Keep a snapshot even if a manager reuses and mutates its target objects.
+        for (var item of result.items) {
+          if (item.installTarget && typeof item.installTarget === "object") {
+            item.installTarget = JSON.parse(JSON.stringify(item.installTarget));
+          }
+        }
+        scanCache = { source: result.source, items: result.items, readOnly: false, at: Date.now(), seq: seq };
+        return scanCache;
+      }
+      return null;
+    }
+
     function fetchRemoteDedup(force) {
       if (!force && inflightRemote) return inflightRemote;
-      var req = fromRemote().then(
-        function (result) {
-          if (inflightRemote === req) inflightRemote = null;
-          scanCache = {
-            source: result.source,
-            items: result.items,
-            readOnly: false,
-            at: Date.now(),
-          };
-          return result;
-        },
-        function (error) {
-          if (inflightRemote === req) inflightRemote = null;
-          throw error;
-        }
-      );
-      inflightRemote = req;
-      return req;
+      var seq = ++requestSeq;
+      inflightRemote = readInventory(seq).catch(function (error) {
+        if (seq !== requestSeq) return null;
+        if (scanCache) scanCache = assign({}, scanCache, { readOnly: true, seq: seq });
+        throw error;
+      }).finally(function () {
+        if (seq === requestSeq) inflightRemote = null;
+      });
+      return inflightRemote;
     }
 
     function prewarmScan() {
       readStore();
       readRecords();
-      if (scanCache && scanCache.source === "remote" && Date.now() - scanCache.at < CACHE_TTL_MS) return;
+      if (freshScan()) return;
       if (inflightRemote) return;
       var manager = getManager();
       if (!manager || typeof manager.listBundles !== "function") return;
@@ -485,26 +514,20 @@ window.__ModuleLoader__.load({
       });
     }
 
-    function collect(force) {
-      var injected = fromInjection();
-      return fetchRemoteDedup(force === true).then(
-        function (result) {
-          return result;
-        },
-        function (error) {
-          if (scanCache && scanCache.items && scanCache.items.length > 0) {
-            return { source: scanCache.source, items: scanCache.items, readOnly: scanCache.readOnly === true };
-          }
-          if (injected && injected.length > 0) {
-            return { source: "host", items: injected, readOnly: true };
-          }
-          return {
-            source: "none",
-            items: [],
-            error: String((error && error.message) || error || "unknown"),
-          };
+    async function collect(force) {
+      var request = fetchRemoteDedup(force === true);
+      var seq = requestSeq;
+      try {
+        return await request;
+      } catch (error) {
+        if (seq !== requestSeq) return null;
+        if (scanCache) return scanCache;
+        var injected = fromInjection();
+        if (injected && injected.length) {
+          return { source: "host", items: injected, readOnly: true, seq: seq };
         }
-      );
+        return { source: "none", items: [], seq: seq, error: String((error && error.message) || error || "unknown") };
+      }
     }
 
     /** 打开/关闭一个 bundle；非 applied 的结果当作失败上报。 */
@@ -1783,12 +1806,7 @@ window.__ModuleLoader__.load({
 
       useEffect(function () {
         var alive = true;
-        var isFreshRemote =
-          reload === 0 &&
-          scanCache &&
-          scanCache.source === "remote" &&
-          Date.now() - scanCache.at < CACHE_TTL_MS;
-        if (isFreshRemote) {
+        if (reload === 0 && freshScan() && !scan.readOnly) {
           return function () {
             alive = false;
           };
@@ -1798,17 +1816,18 @@ window.__ModuleLoader__.load({
           return { status: "loading", source: "", items: [], error: "", readOnly: false };
         });
         collect(reload > 0).then(function (result) {
-          if (!alive) return;
+          if (!alive || !result || result.seq !== requestSeq) return;
           if (result.source === "none") {
             try {
               console.error("[dsh-plugins-folders] 读取插件列表失败", result.error);
             } catch (ignored) {
               /* ignore */
             }
-            setScan({ status: "error", source: "none", items: [], error: result.error || "unknown", readOnly: false });
+            setScan({ status: "error", source: "none", items: [], error: result.error || "unknown", readOnly: true });
             return;
           }
           setScan(function (previous) {
+            if (result.seq !== requestSeq) return previous;
             var nextReadOnly = result.readOnly === true;
             if (
               previous.status === "ready" &&
@@ -2120,8 +2139,8 @@ window.__ModuleLoader__.load({
 
       // ── 开关与批量（DawnUI 乐观界面 + 300ms 延迟 spinner + 失败回滚重试） ──
       function patchScanEnabled(updatesMap) {
-        setScan(function (previous) {
-          if (!previous || !Array.isArray(previous.items)) return previous;
+        function patch(previous) {
+          if (!previous) return previous;
           var changed = false;
           var nextItems = previous.items.map(function (item) {
             if (!Object.prototype.hasOwnProperty.call(updatesMap, item.name)) return item;
@@ -2130,12 +2149,10 @@ window.__ModuleLoader__.load({
             changed = true;
             return assign({}, item, { enabled: nextVal });
           });
-          if (!changed) return previous;
-          if (scanCache && Array.isArray(scanCache.items)) {
-            scanCache = assign({}, scanCache, { items: nextItems, at: Date.now() });
-          }
-          return assign({}, previous, { items: nextItems });
-        });
+          return changed ? assign({}, previous, { items: nextItems }) : previous;
+        }
+        scanCache = patch(scanCache);
+        if (aliveRef.current) setScan(patch);
       }
 
       function markRowSaved(name) {
@@ -2181,8 +2198,12 @@ window.__ModuleLoader__.load({
         return reserved.has(name);
       }
 
+      function canWrite() {
+        return scan.status === "ready" && !scan.readOnly && scanCache && !scanCache.readOnly;
+      }
+
       function enqueueWrite(names, run, optimistic) {
-        if (!names.length || names.some(isReserved)) return;
+        if (!canWrite() || !names.length || names.some(isReserved)) return;
         var id = ++actionSeq.current;
         var pending = {};
         names.forEach(function (name) {
@@ -2239,6 +2260,7 @@ window.__ModuleLoader__.load({
           for (let name of names) {
             if (before[name] === updates[name]) continue;
             try {
+              if (!canWrite()) throw new Error(copy.staleScan);
               var result = await callSetEnabled(name, updates[name]);
               if (result.application === "restart-required") restart = true;
               if (undoable && result.changed === true) changed[name] = before[name];
@@ -2246,8 +2268,8 @@ window.__ModuleLoader__.load({
             } catch (error) {
               var message = String((error && error.message) || error || "unknown");
               failures.push(name + "：" + message);
-              if (!aliveRef.current) continue;
               patchScanEnabled({ [name]: before[name] });
+              if (!aliveRef.current) continue;
               const rowError = { [name]: { message: message, targetEnabled: updates[name] } };
               setRowErrors(function (prev) { return assign({}, prev, rowError); });
             }
@@ -2301,7 +2323,7 @@ window.__ModuleLoader__.load({
         var targets = members.filter(function (member) {
           return !member.readOnly;
         });
-        if (scan.readOnly || !targets.length || targets.some(function (m) { return isReserved(m.name); })) return;
+        if (!canWrite() || !targets.length || targets.some(function (m) { return isReserved(m.name); })) return;
         var enabledCount = 0;
         for (var i = 0; i < targets.length; i += 1) {
           if (targets[i].enabled === true) enabledCount += 1;
@@ -2548,7 +2570,7 @@ window.__ModuleLoader__.load({
 
       function undoLast() {
         var action = undo;
-        if (!action || reserved.size) return;
+        if (!action || reserved.size || (action.kind === "toggle" && !canWrite())) return;
         setUndo(null);
         if (action.kind === "toggle") {
           applyStates(
@@ -2612,7 +2634,7 @@ window.__ModuleLoader__.load({
           for (var name of targets) {
             try {
               var matches = live.filter(function (bundle) { return bundle.name === name; });
-              if (matches.length !== 1) throw new Error();
+              if (!canWrite() || matches.length !== 1) throw new Error();
               await removeRecorded(manager, matches[0]);
               succeeded.push(name);
             } catch (error) {
@@ -2647,7 +2669,7 @@ window.__ModuleLoader__.load({
           return;
         }
         return enqueueWrite([record.name], function (latest) {
-          return installTarget(record, plan, latest);
+          if (canWrite()) return installTarget(record, plan, latest);
         });
       }
 
@@ -2919,7 +2941,7 @@ window.__ModuleLoader__.load({
             "aria-checked": item.enabled ? "true" : "false",
             "data-impact": impactSwitch[item.name] ? "true" : "false",
             disabled: locked || pending,
-            title: locked ? copy.readOnly : pending ? copy.busy : item.enabled ? copy.disable : copy.enable,
+            title: scan.readOnly ? copy.staleScan : locked ? copy.readOnly : pending ? copy.busy : item.enabled ? copy.disable : copy.enable,
             "aria-label": (item.enabled ? copy.disable : copy.enable) + " · " + item.title,
             onClick: function () {
               toggleOne(item);
@@ -3217,7 +3239,7 @@ window.__ModuleLoader__.load({
             {
               type: "button",
               className: "pf-btn-primary",
-              disabled: !record.spec || busy[record.name] === true,
+              disabled: scan.readOnly || !record.spec || busy[record.name] === true,
               title: record.spec ? copy.reinstallHint : copy.chooseSource,
               onClick: function () {
                 reinstall(record);
@@ -3484,6 +3506,7 @@ window.__ModuleLoader__.load({
             {
               type: "button",
               className: ask.kind === "remove" ? "pf-btn-danger" : "pf-btn-primary",
+              disabled: ask.kind !== "move" && (scan.readOnly || ask.names.some(isReserved)),
               onClick: runAsk,
             },
             copy.confirmYes
@@ -3517,7 +3540,7 @@ window.__ModuleLoader__.load({
             {
               type: "button",
               className: "pf-btn",
-              disabled: Object.keys(busy).length > 0,
+              disabled: Object.keys(busy).length > 0 || (scan.readOnly && undo.kind === "toggle"),
               onClick: undoLast,
             },
             copy.undo
@@ -3538,7 +3561,8 @@ window.__ModuleLoader__.load({
         );
       }
 
-      var hasTop = selectedNames.length > 0 || ask !== null || undo !== null || notice !== "";
+      var stale = scan.status === "ready" && scan.readOnly;
+      var hasTop = stale || selectedNames.length > 0 || ask !== null || undo !== null || notice !== "";
 
       var body = null;
       if (scan.status === "loading") {
@@ -3691,6 +3715,12 @@ window.__ModuleLoader__.load({
           ? h(
               "div",
               { className: "pf-topbar" },
+              stale ? h("div", { className: "pf-notice", role: "alert" }, copy.staleScan, " ",
+                h("button", {
+                  type: "button", className: "pf-btn",
+                  onClick: function () { setReload(function (value) { return value + 1; }); },
+                }, copy.retry)
+              ) : null,
               renderBatchBar(),
               renderAsk(),
               renderUndo(),
