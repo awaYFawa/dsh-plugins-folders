@@ -3,6 +3,12 @@
 All notable changes to **dsh-plugins-folders** are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+- 重启始终需要确认和宿主复核。仅允许当前已验证的 Windows Electron 主进程正常退出，移除 PowerShell 强停和清锁脚本。
+- 卸载前保存脱敏的来源、包名和版本。不能核实重装结果时保留记录。批量撤销仅包含成功变更的项。
+- 延后收起分组的行渲染，复用搜索文本和安装参数。
+
 ## [1.4.1] — 2026-12-19
 
 ### Security

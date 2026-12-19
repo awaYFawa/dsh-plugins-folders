@@ -69,14 +69,14 @@ Open the Plugins page: a "Plugin folders" launcher appears from the `shell.overl
 
 ## Data and privacy
 
-Everything stays in your local browser `localStorage`. Nothing is uploaded, no network calls are made, and no host config files are written:
+Folders and uninstall history are kept in browser `localStorage`. Toggles, installation, removal and restart checks call the host.
 
 | Key | Contents |
 |---|---|
 | `dsh.plugins-folders.v1` | Folder structure (names, order, members, collapsed state) |
-| `dsh.plugins-folders.uninstalled.v1` | Uninstall records (up to 60: name, title, install source, timestamp) |
+| `dsh.plugins-folders.uninstalled.v1` | Uninstall records (name, title, version, source type, sanitized spec, optional registry, timestamp) |
 
-Records include the plugin's original install source (e.g. `github:owner/repo` or a package name) purely so "Reinstall" can work; you can drop any record from the panel.
+You can delete records manually. A legacy name alone cannot be reinstalled automatically. Registry versions are pinned. When the host supplies no registry URL its configured registry plan applies. Git branches and local files can change even at the same package name and version. If the browser cannot save a record, removal stops.
 
 ## Layout
 

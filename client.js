@@ -119,7 +119,7 @@ window.__ModuleLoader__.load({
 
         restart: "重启 Harness",
         restartOther: "其他状态",
-        restartManual: "请先等待任务完成、保存所有窗口的工作，再手动正常退出当前实例，确认退出后重新打开。",
+        restartManual: "无法确认自动重启。请等待任务完成并保存所有窗口的工作，手动正常退出当前实例，确认退出后重新打开。",
         restartReview: "盘点已变化或确认已失效，请重新盘点。",
         restartLocked: "已有重启请求，请等待结果。",
         restartBusy: "正在重启…",
@@ -211,7 +211,7 @@ window.__ModuleLoader__.load({
 
         restart: "Restart Harness",
         restartOther: "Other",
-        restartManual: "Wait for all tasks and save work in every window. Quit this instance normally and reopen it only after it exits.",
+        restartManual: "Automatic restart unconfirmed. Wait for all tasks and save work in every window. Quit this instance normally and reopen it only after it exits.",
         restartReview: "Sessions changed or confirmation expired. Check again.",
         restartLocked: "A restart is already pending. Wait for it to finish.",
         restartBusy: "Restarting…",
@@ -653,7 +653,8 @@ window.__ModuleLoader__.load({
       var result = unwrapRemote(await manager.installBundle(plan.spec, plan.options));
       var id = result && (result.installRequestId || result.requestId);
       if (id && !result.application) result = unwrapRemote(await manager.waitForInstall(id));
-      if (!result || result.error || result.changed !== true ||
+      if (!result || result.error || result.changed !== true || result.stage === "remove" ||
+          (result.packageResult && result.packageResult.unmet) ||
           (result.application !== "applied" && result.application !== "restart-required") ||
           result.bundle !== record.name || result.version !== record.version) {
         throw new Error("Unverified install");
@@ -727,7 +728,7 @@ window.__ModuleLoader__.load({
       ".pf-restart-dock{position:absolute;right:16px;bottom:16px;z-index:20;pointer-events:auto;animation:pf-fade-in .24s var(--pf-out)}",
       ".pf-restart-dock .pf-restart-btn{border-radius:999px;padding:9px 15px 9px 12px;font-size:12px;font-weight:500;background:var(--dsw-alias-bg-overlay);box-shadow:0 6px 20px rgba(0,0,0,.18)}",
       ".pf-restart-dock .pf-restart-btn:hover{box-shadow:0 10px 26px rgba(0,0,0,.22)}",
-      ".pf-restart-dock .pf-restart-pop{top:auto;right:0;bottom:calc(100% + 10px);width:320px;max-width:calc(100vw - 48px)}",
+      ".pf-restart-dock .pf-restart-pop{top:auto;right:0;bottom:calc(100% + 10px);width:320px;max-width:calc(100vw - 48px);max-height:calc(100vh - 48px);overflow:auto}",
       ".pf-restart-pop .pf-sess-count{margin-top:2px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}",
       ".pf-sess-list{list-style:none;margin:0;padding:4px 0 0;display:flex;flex-direction:column;gap:1px;max-height:200px;overflow:auto;overscroll-behavior:contain}",
       ".pf-sess-item{display:flex;align-items:center;gap:6px;padding:4px 2px;border-bottom:.5px solid var(--dsw-alias-border-l2);font-size:11px;line-height:1.4;min-width:0}",
@@ -2657,7 +2658,7 @@ window.__ModuleLoader__.load({
 
       async function reinstall(record) {
         if (installing.current.has(record.name)) return;
-        var plan = record.plan;
+        var plan = Object.prototype.hasOwnProperty.call(record, "plan") && record.plan;
         if (!plan) {
           setNotice(copy.chooseSource);
           return;
@@ -3751,9 +3752,15 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function restartSignal(ms) {
+      return typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(ms) : undefined;
+    }
+
     function requestRestart(token) {
       return fetch(RESTART_URL, {
         method: "POST",
+        signal: restartSignal(10000),
         headers: { "content-type": "application/json", "x-folders-confirm": token },
         body: "{}",
         cache: "no-store",
@@ -3775,7 +3782,7 @@ window.__ModuleLoader__.load({
 
     // 重启前盘点：宿主把活着的对话列出来，界面上先过一眼
     function requestSessions() {
-      return fetch(SESSIONS_URL, { cache: "no-store", credentials: "same-origin" }).then(function (
+      return fetch(SESSIONS_URL, { signal: restartSignal(10000), cache: "no-store", credentials: "same-origin" }).then(function (
         response
       ) {
         return response
@@ -3794,7 +3801,7 @@ window.__ModuleLoader__.load({
     }
 
     function pingHost() {
-      return fetch(PING_URL, { cache: "no-store", credentials: "same-origin" }).then(function (
+      return fetch(PING_URL, { signal: restartSignal(2000), cache: "no-store", credentials: "same-origin" }).then(function (
         response
       ) {
         if (!response.ok) return { alive: false, pid: null };
@@ -3852,12 +3859,14 @@ window.__ModuleLoader__.load({
         function () {
           if (phase !== "running") return undefined;
           var attempts = 0;
+          var active = true;
           var timer = null;
           var settle = setTimeout(function () {
             timer = setInterval(function () {
               attempts += 1;
               if (attempts > PING_ATTEMPTS) {
                 clearInterval(timer);
+                active = false;
                 pending.current = false;
                 setError(copy.restartTimeout + copy.restartManual);
                 setPhase("failed");
@@ -3865,7 +3874,8 @@ window.__ModuleLoader__.load({
               }
               pingHost()
                 .then(function (info) {
-                  if (!info.alive || !info.pid || info.pid === oldPidRef.current) return;
+                  if (!active || !info.alive || !info.pid || info.pid === oldPidRef.current) return;
+                  active = false;
                   clearInterval(timer);
                   window.location.reload();
                 })
@@ -3873,6 +3883,7 @@ window.__ModuleLoader__.load({
             }, PING_INTERVAL_MS);
           }, RESTART_SETTLE_MS);
           return function () {
+            active = false;
             clearTimeout(settle);
             if (timer) clearInterval(timer);
           };

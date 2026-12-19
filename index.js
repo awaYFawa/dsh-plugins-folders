@@ -96,6 +96,7 @@ function currentApp() {
     if (!app.isPackaged || !app.isReady() || app.getPath('exe') !== process.execPath ||
         !/[\\/]DeepSeek Harness\.exe$/i.test(process.execPath) ||
         !app.getAppMetrics().some(m => m.type === 'Browser' && m.pid === process.pid) ||
+        typeof app.once !== 'function' || typeof app.removeListener !== 'function' ||
         typeof app.quit !== 'function' || typeof app.relaunch !== 'function') return null;
     return app;
   } catch {
