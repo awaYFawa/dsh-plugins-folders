@@ -3,6 +3,15 @@
 All notable changes to **dsh-plugins-folders** are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [SemVer](https://semver.org/).
 
+## [1.4.3] — 2026-12-19
+
+### Reliability & Concurrency
+
+- **G4 写入串行化与撤销范围收敛**：在 React 状态更新前按包名预约互斥锁，整组、单行、批量、卸载与重装统一走 FIFO 串行队列；Undo 仅记录宿主确认成功且 `changed === true` 的项，旧操作不覆盖最新提示与撤销队列。
+- **G5 乱序快照丢弃与过期只读保护**：为强制刷新分配递增 `requestSeq` 丢弃过时回包；写入与刷新交错时在队列排空后重新采样；最新请求失败或缓存过期时保留既有快照并锁定只读、提供重试入口。
+- **G6 新宿主双标识就绪校验**：宿主新增随机 `bootId` 与 PID 联合标识，前端重启轮询仅在 HTTP 200、`ok === true`、`ready === true` 且 `bootId` 与 PID 均变更后刷新一次；短暂断连回连原宿主或卸载后迟到响应不误触发刷新。
+- 新增 `scripts/test-p1.mjs`（12 组 P1 隔离回归测试）并接入 `test` 脚本；600 插件 Chromium 基准 4 项指标全线下降（scan -38.8%、render -31.5%、search -4.6%、lookup -4.8%）。
+
 ## [1.4.2] — 2026-12-19
 
 ### Security & Reliability
