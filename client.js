@@ -653,8 +653,10 @@ window.__ModuleLoader__.load({
       var result = unwrapRemote(await manager.installBundle(plan.spec, plan.options));
       var id = result && (result.installRequestId || result.requestId);
       if (id && !result.application) result = unwrapRemote(await manager.waitForInstall(id));
-      if (!result || result.error || result.changed !== true || result.stage === "remove" ||
-          (result.packageResult && result.packageResult.unmet) ||
+      var run = result && result.packageResult;
+      if (!result || result.error || result.changed !== true ||
+          (result.stage !== undefined && result.stage !== "install" && result.stage !== "enable") ||
+          (run && (run.exitCode !== 0 || run.unmet || run.timedOut || run.kind || (run.incompatible && run.incompatible.length))) ||
           (result.application !== "applied" && result.application !== "restart-required") ||
           result.bundle !== record.name || result.version !== record.version) {
         throw new Error("Unverified install");
