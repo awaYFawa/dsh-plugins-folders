@@ -514,11 +514,10 @@ window.__ModuleLoader__.load({
       if (!manager || typeof manager.setBundleEnabled !== "function") {
         return Promise.reject(new Error("remote.pluginManager.setBundleEnabled 不可用"));
       }
-      return Promise.resolve(manager.setBundleEnabled(name, enabled)).then(function (answer) {
+      return Promise.resolve().then(function () { return manager.setBundleEnabled(name, enabled); }).then(function (answer) {
         var result = checkChange(unwrapRemote(answer, "启用/停用失败"));
-        if (result && typeof result === "object") {
-          if (result.application === "restart-required") return { restart: true };
-        }
+        if (result && result.application === "restart-required") return { restart: true };
+        if (!result || result.application !== "applied") throw new Error("Unconfirmed change");
         return result;
       });
     }
@@ -2202,6 +2201,8 @@ window.__ModuleLoader__.load({
         }, 300);
 
         var failures = [];
+        var changed = {};
+        if (undoFrom) setUndo(null);
         var restarts = 0;
         var cursor = 0;
         var step = function () {
@@ -2224,6 +2225,10 @@ window.__ModuleLoader__.load({
               return next;
             });
             setSelected({});
+            var names = Object.keys(changed);
+            if (names.length) {
+              setUndo({ kind: "toggle", names: names, from: changed, count: names.length });
+            }
             var messages = failures.slice(0, 3);
             if (restarts > 0) messages.push(copy.restartHint);
             if (messages.length > 0) {
@@ -2237,6 +2242,9 @@ window.__ModuleLoader__.load({
             .then(function (result) {
               if (!aliveRef.current) return;
               if (result && result.restart === true) restarts += 1;
+              if (undoFrom && undoFrom[pair.name] !== pair.enabled) {
+                changed[pair.name] = undoFrom[pair.name];
+              }
               markRowSaved(pair.name);
             })
             .catch(function (error) {
@@ -2256,16 +2264,6 @@ window.__ModuleLoader__.load({
             .then(step);
         };
         step();
-        if (undoFrom) {
-          setUndo({
-            kind: "toggle",
-            names: targets.map(function (pair) {
-              return pair.name;
-            }),
-            from: undoFrom,
-            count: targets.length,
-          });
-        }
       }
 
       function applyBatch(names, enabled) {
