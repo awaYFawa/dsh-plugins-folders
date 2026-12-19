@@ -620,6 +620,8 @@ window.__ModuleLoader__.load({
       return { kind: /\.(?:tgz|tar\.gz)(?:#|$)/.test(spec) ? "tarball" : "git", spec: spec };
     }
 
+    var plans = new WeakMap();
+
     function historyEntry(bundle, item) {
       var target = bundle.installTarget || {};
       var version = bundle.version || (!bundle.source && target.version);
@@ -627,7 +629,7 @@ window.__ModuleLoader__.load({
       if (!bundle.source && target.version && target.version !== version) raw = "";
       if (!bundle.source && raw === bundle.name && target.version === version) raw += "@" + version;
       var source = installSource(bundle.name, version, raw, bundle.registry || target.registry);
-      return {
+      var record = {
         name: bundle.name,
         title: /:\/\//.test(item.title) ? shortName(bundle.name) : item.title,
         version: typeof version === "string" && VERSION.test(version) ? version : "",
@@ -637,11 +639,11 @@ window.__ModuleLoader__.load({
         registry: source && source.registry || "",
         at: Date.now(),
       };
+      if (source) plans.set(record, buildPlan(record, source));
+      return record;
     }
 
-    function installPlan(record) {
-      var source = installSource(record.name, record.version, record.spec, record.registry);
-      if (!source || source.kind !== record.kind) return null;
+    function buildPlan(record, source) {
       var options = { expected: { name: record.name, version: record.version } };
       if (source.registry) options.registry = source.registry;
       if (source.kind === "registry") options.saveExact = true;
@@ -1314,7 +1316,16 @@ window.__ModuleLoader__.load({
       return FALLBACK_GRADIENTS[Math.abs(acc) % FALLBACK_GRADIENTS.length];
     }
 
+    var artwork = new WeakMap();
     function pickSemanticArt(item) {
+      var cached = artwork.get(item);
+      if (cached) return cached;
+      var spec = resolveArt(item);
+      artwork.set(item, spec);
+      return spec;
+    }
+
+    function resolveArt(item) {
       var primary = [
         item && item.name ? item.name : "",
         item && item.title ? item.title : "",
@@ -1521,8 +1532,10 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function defaultArt(item) {
-      return semanticSvg(pickSemanticArt(item).id);
+    var glyphs = new Map();
+    function artGlyph(id) {
+      if (!glyphs.has(id)) glyphs.set(id, semanticSvg(id));
+      return glyphs.get(id);
     }
 
     function assign(target) {
@@ -1538,10 +1551,12 @@ window.__ModuleLoader__.load({
     }
 
     /** 已启用的排前面，其次按标题；同状态保持名称顺序。 */
+    var compareTitles;
     function sortMembers(list) {
+      if (!compareTitles) compareTitles = new Intl.Collator("zh-Hans-CN").compare;
       return list.slice().sort(function (left, right) {
         if (left.enabled !== right.enabled) return left.enabled ? -1 : 1;
-        return left.title.localeCompare(right.title, "zh-Hans-CN");
+        return compareTitles(left.title, right.title);
       });
     }
 
@@ -2644,7 +2659,7 @@ window.__ModuleLoader__.load({
 
       async function reinstall(record) {
         if (installing.current.has(record.name)) return;
-        var plan = installPlan(record);
+        var plan = plans.get(record);
         if (!plan) {
           setNotice(copy.chooseSource);
           return;
@@ -2816,7 +2831,7 @@ window.__ModuleLoader__.load({
             "data-art-kind": spec.id,
             style: { "--pf-g1": spec.g1, "--pf-g2": spec.g2 },
           }),
-          semanticSvg(spec.id)
+          artGlyph(spec.id)
         );
       }
 
