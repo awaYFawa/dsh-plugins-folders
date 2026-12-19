@@ -12,22 +12,12 @@
  * failing inventory read must never keep the Host row from activating.
  */
 
-import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
-/** 一键重启的本地路由（同源，只在 127.0.0.1 的 GUI 上可达）。 */
 const RESTART_PATH = '/plugins-folders/restart';
 const PING_PATH = '/plugins-folders/ping';
-/** 重启前的对话盘点：界面上先列清单，主人点确认才真的重启。 */
 const SESSIONS_PATH = '/plugins-folders/sessions';
-/** 默认留 300ms：足够本地回环 202 响应送达浏览器、界面切到“重启中”。 */
-const RESTART_DELAY_MS = 300;
-/** 打包目录里随包分发的重启脚本。 */
-const RESTART_SCRIPT = fileURLToPath(new URL('./restart.ps1', import.meta.url));
-/** 找不到进程可执行文件时的兜底（本机安装位置）。 */
-const FALLBACK_EXE = 'D:\\Users\\YF\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe';
+const QUIT_TIMEOUT = 15000;
 
 /** @param {unknown[]} bundles */
 function summarize(bundles) {
@@ -96,84 +86,48 @@ function sendJson(res, status, payload) {
   }
 }
 
-/**
- * 宿主插件跑在 Harness 自己的进程里，`process.execPath` 就是 Harness 的可执行文件。
- * 在纯 `node` 下跑（web profile）时它指向 node.exe，那种情况用本机兜底路径。
- */
-function resolveLauncherExe() {
-  const current = typeof process.execPath === 'string' ? process.execPath : '';
-  if (current && !/[\\/]node(\.exe)?$/i.test(current) && existsSync(current)) return current;
-  return existsSync(FALLBACK_EXE) ? FALLBACK_EXE : '';
-}
-
-/** 拉起子进程时的诊断日志（排查“点了没反应”用），写在临时目录。 */
-export function spawnLogPath() {
-  return join(process.env.TEMP || process.env.TMP || '.', 'dsh-plugins-folders-spawn.log');
-}
-
-/** @param {string} message */
-function spawnLog(message) {
+// Only Electron's packaged main process can request its own graceful exit.
+// Never infer ownership from a window, an executable name or a caller-supplied PID.
+function currentApp() {
   try {
-    appendFileSync(spawnLogPath(), `${new Date().toISOString()} ${message}\n`);
+    if (process.platform !== 'win32' || process.type !== 'browser' || !process.versions.electron) return null;
+    const { app } = createRequire(import.meta.url)('electron');
+    if (!app.isPackaged || !app.isReady() || app.getPath('exe') !== process.execPath ||
+        !/[\\/]DeepSeek Harness\.exe$/i.test(process.execPath) ||
+        !app.getAppMetrics().some(m => m.type === 'Browser' && m.pid === process.pid) ||
+        typeof app.quit !== 'function' || typeof app.relaunch !== 'function') return null;
+    return app;
   } catch {
-    /* 诊断日志写不进去不影响重启 */
+    return null;
   }
 }
 
-/** 起一个脱离当前进程的 PowerShell，由它稍后关掉 Harness 再重新拉起。 */
-function armRestart(delayMs) {
-  if (!existsSync(RESTART_SCRIPT)) throw new Error(`缺少重启脚本：${RESTART_SCRIPT}`);
-  const exe = resolveLauncherExe();
-  const args = [
-    '-NoProfile',
-    '-NonInteractive',
-    '-ExecutionPolicy',
-    'Bypass',
-    '-File',
-    RESTART_SCRIPT,
-    '-DelayMs',
-    String(delayMs),
-  ];
-  if (exe) args.push('-Exe', exe);
-  // 实测（Windows + Electron 主进程里 spawn）：
-  //  1) `detached: true` 会让 powershell 立刻退出，脚本第一行都不执行；
-  //  2) `stdio: 'ignore'`（NUL 句柄、没有控制台）同样起不来；
-  //  3) 直接 spawn powershell 虽然能跑，但 Harness 一退出它也跟着没了。
-  // 可行组合：让 `cmd /c start /min` 另起一个自带控制台的 powershell，cmd 立刻退出，
-  // 于是这个 powershell 与 Harness 没有依赖关系，Harness 关掉后它照样把新实例拉起来。
-  const child = spawn('cmd.exe', ['/c', 'start', '', '/min', 'powershell.exe', ...args], {
-    cwd: fileURLToPath(new URL('.', import.meta.url)),
-    detached: false,
-    stdio: 'pipe',
-    windowsHide: true,
-  });
-  spawnLog(`spawn powershell pid=${child.pid} args=${args.join(' ')}`);
-  child.on('error', (error) => spawnLog(`spawn error: ${error.message}`));
-  child.on('exit', (code, signal) => spawnLog(`child exit code=${code} signal=${signal}`));
-  if (child.stdout) child.stdout.on('data', (chunk) => spawnLog(`out: ${String(chunk).slice(0, 300)}`));
-  if (child.stderr) child.stderr.on('data', (chunk) => spawnLog(`err: ${String(chunk).slice(0, 300)}`));
-  child.unref();
-  if (typeof child.stdout?.unref === 'function') child.stdout.unref();
-  if (typeof child.stderr?.unref === 'function') child.stderr.unref();
-  return { pid: child.pid, exe, script: RESTART_SCRIPT };
-}
-
-function readDelayMs(rawUrl) {
+// 'quit' follows the cancellable before-quit/window/will-quit handlers.
+// Never leave a relaunch scheduled after a veto or a timeout.
+function quitCurrentApp(app, release) {
+  const deadline = Date.now() + QUIT_TIMEOUT;
+  function cancel() {
+    clearTimeout(timer);
+    app.removeListener('quit', onQuit);
+    release();
+  }
+  function onQuit(event, code) {
+    clearTimeout(timer);
+    if (code === 0 && Date.now() < deadline) {
+      try {
+        app.relaunch();
+      } catch {
+        // The application is already quitting. It can still be opened manually.
+      }
+    }
+  }
+  const timer = setTimeout(cancel, QUIT_TIMEOUT);
   try {
-    const query = new URL(String(rawUrl || ''), 'http://127.0.0.1').searchParams;
-    const msRaw = query.get('delayMs');
-    if (msRaw !== null && msRaw !== '') {
-      const ms = Number(msRaw);
-      if (Number.isFinite(ms)) return Math.min(30000, Math.max(0, Math.round(ms)));
-    }
-    const secRaw = query.get('delay');
-    if (secRaw !== null && secRaw !== '') {
-      const sec = Number(secRaw);
-      if (Number.isFinite(sec)) return Math.min(30000, Math.max(0, Math.round(sec * 1000)));
-    }
-    return RESTART_DELAY_MS;
-  } catch (error) {
-    return RESTART_DELAY_MS;
+    app.once('quit', onQuit);
+    app.quit();
+  } catch {
+    cancel();
+    throw new Error('manual restart required');
   }
 }
 
@@ -326,19 +280,6 @@ function checkRouteAdmission(ctx, req, res, peer) {
 export function apply(ctx) {
   const state = { payload: null };
 
-  // 诊断：宿主这半边到底有没有起来、webServer 在不在、路由注册成没成。
-  try {
-    const ws = ctx.get('webServer');
-    const origin = ws && typeof ws.getOrigin === 'function' ? String(ws.getOrigin()) : '(no getOrigin)';
-    spawnLog(
-      `host-apply pid=${process.pid} webServer=${ws ? typeof ws : 'missing'} canRegister=${
-        ws && typeof ws.register === 'function'
-      } origin=${origin}`
-    );
-  } catch (error) {
-    spawnLog(`host-apply probe failed: ${String((error && error.message) || error)}`);
-  }
-
   const refresh = () => {
     const manager = ctx.get('pluginManager');
     if (!manager || typeof manager.listBundles !== 'function') return;
@@ -374,7 +315,6 @@ export function apply(ctx) {
   try {
     ctx.inject(['webServer'], (scope) => {
       const webServer = scope.get('webServer');
-      spawnLog(`host-inject webServer ready pid=${process.pid}`);
 
       try {
         if (webServer && typeof webServer.tapIndex === 'function') {
@@ -384,7 +324,7 @@ export function apply(ctx) {
           );
         }
       } catch (error) {
-        spawnLog(`host-inject index tap threw: ${describeError(error)}`);
+        /* Optional host integration unavailable. */
       }
 
       // 一键重启：三条同源路由。各自 try，一条失败不影响其余。
@@ -428,25 +368,7 @@ export function apply(ctx) {
               sendJson(res, 405, { ok: false, error: 'method not allowed' });
               return;
             }
-            const delayMs = readDelayMs(req.url);
-            let armed = null;
-            try {
-              armed = armRestart(delayMs);
-            } catch (error) {
-              sendJson(res, 500, {
-                ok: false,
-                error: String((error && error.message) || error || 'restart failed'),
-              });
-              return;
-            }
-            sendJson(res, 202, {
-              ok: true,
-              delay: Math.round((delayMs / 1000) * 100) / 100,
-              delayMs,
-              pid: process.pid,
-              launcher: armed.pid,
-              exe: armed.exe || null,
-            });
+            sendJson(res, 409, { ok: false, error: 'manual restart required' });
           },
         },
       ];
@@ -462,10 +384,9 @@ export function apply(ctx) {
             })
           );
         } catch (error) {
-          spawnLog(`host-inject register ${route.path} threw: ${describeError(error)}`);
+          /* Optional host integration unavailable. */
         }
       }
-      spawnLog(`host-inject routes registered count=${disposers.length}`);
 
       scope.effect(
         () => () => {
@@ -480,8 +401,7 @@ export function apply(ctx) {
         'plugins-folders: restart routes'
       );
     });
-    spawnLog('host-apply webServer inject scheduled');
   } catch (error) {
-    spawnLog(`host-apply inject threw: ${describeError(error)}`);
+    /* Optional host integration unavailable. */
   }
 }

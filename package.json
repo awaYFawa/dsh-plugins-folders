@@ -15,7 +15,6 @@
     "index.js",
     "client.js",
     "cordis.patch.yml",
-    "restart.ps1",
     "locale/*.json",
     "icon.svg",
     "assets/icon-180.png",
