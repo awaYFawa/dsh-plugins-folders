@@ -335,56 +335,52 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function fromRemote() {
+    async function fromRemote() {
       var manager = getManager();
       if (!manager || typeof manager.listBundles !== "function") {
-        return Promise.reject(new Error("remote.pluginManager 不可用"));
+        throw new Error("remote.pluginManager 不可用");
       }
-      return new Promise(function (resolve, reject) {
-        var pluginsCall =
-          typeof manager.listPlugins === "function" ? manager.listPlugins() : Promise.resolve(null);
-        Promise.all([manager.listBundles({}), pluginsCall])
-          .then(function (outcome) {
-            var bundles = outcome[0];
-            if (!bundles || bundles.ok !== true) {
-              var failure = bundles && bundles.error;
-              throw new Error((failure && (failure.message || failure.code)) || "宿主没有返回插件列表");
+      var pluginsCall = typeof manager.listPlugins === "function" ? manager.listPlugins() : null;
+      var outcome = await Promise.all([manager.listBundles({}), pluginsCall]);
+      var bundles = outcome[0];
+      if (!bundles || bundles.ok !== true) {
+        var failure = bundles && bundles.error;
+        throw new Error((failure && (failure.message || failure.code)) || "宿主没有返回插件列表");
+      }
+      var live = outcome[1] && outcome[1].ok === true ? outcome[1].value || [] : [];
+      var byEntry = {};
+      for (var index = 0; index < live.length; index += 1) {
+        if (live[index] && typeof live[index].entryId === "string") {
+          byEntry[live[index].entryId] = live[index];
+        }
+      }
+      var list = Array.isArray(bundles.value) ? bundles.value : [];
+      var items = new Array(list.length);
+      var count = 0;
+      for (var position = 0; position < list.length; position += 1) {
+        var bundle = list[position];
+        if (!bundle || typeof bundle.name !== "string") continue;
+        if (bundle.installed === false) continue;
+        var rows = bundle.rows;
+        var enabled = bundle.enabled === true;
+        if (!enabled && Array.isArray(rows)) {
+          for (var rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+            var row = rows[rowIndex];
+            var entry = row && typeof row.entryId === "string" ? byEntry[row.entryId] : null;
+            if ((entry && entry.enabled === true) || (row && row.enabled === true)) {
+              enabled = true;
+              break;
             }
-            var live = outcome[1] && outcome[1].ok === true ? outcome[1].value || [] : [];
-            var byEntry = {};
-            for (var index = 0; index < live.length; index += 1) {
-              if (live[index] && typeof live[index].entryId === "string") {
-                byEntry[live[index].entryId] = live[index];
-              }
-            }
-            var list = Array.isArray(bundles.value) ? bundles.value : [];
-            var items = [];
-            for (var position = 0; position < list.length; position += 1) {
-              var bundle = list[position];
-              if (!bundle || typeof bundle.name !== "string") continue;
-              if (bundle.installed === false) continue;
-              var rows = Array.isArray(bundle.rows) ? bundle.rows : [];
-              var enabled = bundle.enabled === true;
-              if (!enabled) {
-                for (var rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
-                  var row = rows[rowIndex];
-                  var entry = row && typeof row.entryId === "string" ? byEntry[row.entryId] : null;
-                  if ((entry && entry.enabled === true) || (row && row.enabled === true)) {
-                    enabled = true;
-                    break;
-                  }
-                }
-              }
-              var meta = bundle.meta;
-              if ((!meta || meta.description === undefined) && typeof bundle.description === "string") {
-                meta = { title: meta && meta.title, description: bundle.description, icon: meta && meta.icon };
-              }
-              items.push(itemFrom(bundle.name, meta, bundle.version, enabled, bundle.readOnlyReason));
-            }
-            resolve({ source: "remote", items: items });
-          })
-          .catch(reject);
-      });
+          }
+        }
+        var meta = bundle.meta;
+        if ((!meta || meta.description === undefined) && typeof bundle.description === "string") {
+          meta = { title: meta && meta.title, description: bundle.description, icon: meta && meta.icon };
+        }
+        items[count++] = itemFrom(bundle.name, meta, bundle.version, enabled, bundle.readOnlyReason);
+      }
+      items.length = count;
+      return { source: "remote", items: items };
     }
 
     /** DSH 0.3 的远程调用统一返回 { ok, value } / { ok: false, error }。 */

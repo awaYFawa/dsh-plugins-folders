@@ -30,8 +30,8 @@ await isolated(async page => {
     async function sample(lib) {
       lib.reset();
       let t = start();
-      for (let i = 0; i < 40; i++) checksum += (await lib.fromRemote()).items.length;
-      const scan = (start() - t) / 40;
+      for (let i = 0; i < 800; i++) checksum += (await lib.fromRemote()).items.length;
+      const scan = (start() - t) / 800;
       await lib.fetchRemoteDedup(true);
       const records = lib.readRecords();
       t = start();
