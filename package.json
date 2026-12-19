@@ -60,8 +60,9 @@
   },
   "scripts": {
     "test:p0": "node scripts/test-p0.mjs",
+    "test:p1": "node scripts/test-p1.mjs",
     "bench:p0": "node scripts/bench-p0.mjs",
-    "test": "node scripts/test-p0.mjs && node scripts/bench-p0.mjs"
+    "test": "node scripts/test-p0.mjs && node scripts/test-p1.mjs && node scripts/bench-p0.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.48.2",

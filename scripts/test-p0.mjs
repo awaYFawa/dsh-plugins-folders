@@ -161,7 +161,7 @@ async function browserTests() {
       }
       const idle = mode === 'idle';
       const sessions = mode === 'empty' ? [] : [{ id: 'one', status: idle ? 'idle' : 'waiting' }];
-      return Response.json({ ok: mode !== 'failure', pid: 123, sessions,
+      return Response.json({ ok: mode !== 'failure', pid: 123, bootId: 'preview', platform: 'win32', sessions,
         counts: { total: sessions.length, running: 0, idle: +idle, main: sessions.length, sub: 0 },
         confirmation: idle || !sessions.length ? 'reviewed' : undefined });
     };

@@ -19,6 +19,9 @@ const RESTART_PATH = '/plugins-folders/restart';
 const PING_PATH = '/plugins-folders/ping';
 const SESSIONS_PATH = '/plugins-folders/sessions';
 const QUIT_TIMEOUT = 15000;
+// A plugin reload can rotate this identifier without replacing the process.
+// The client must also see a different PID before accepting a restart.
+const bootId = randomUUID();
 
 /** @param {unknown[]} bundles */
 function summarize(bundles) {
@@ -212,7 +215,7 @@ export function collectOpenSessions(ctx) {
     main: sessions.filter((item) => item.kind === 'main').length,
     sub: sessions.filter((item) => item.kind === 'sub').length,
   };
-  return { ok: true, at: Date.now(), pid: process.pid, counts, sessions };
+  return { ok: true, at: Date.now(), bootId, pid: process.pid, platform: process.platform, counts, sessions };
 }
 
 // One active exit per loaded host module, even across route registrations.
@@ -226,6 +229,10 @@ function restartHandlers(ctx) {
     } catch {
       return { ok: false };
     }
+  }
+  function ping(res) {
+    const ready = !restarting && !!currentApp() && inventory().ok === true;
+    sendJson(res, 200, { ok: true, bootId, pid: process.pid, ready, at: Date.now() });
   }
   function preview(res) {
     const snapshot = inventory();
@@ -261,13 +268,13 @@ function restartHandlers(ctx) {
       }
       tickets.clear();
       quitCurrentApp(app, release);
-      sendJson(res, 202, { ok: true, pid: process.pid });
+      sendJson(res, 202, { ok: true, bootId, pid: process.pid });
     } catch {
       release();
       reject('manual', 503);
     }
   }
-  return { preview, submit };
+  return { ping, preview, submit };
 }
 
 function checkRouteAdmission(ctx, req, res, peer) {
@@ -398,7 +405,7 @@ export function apply(ctx) {
           handler: (req, res, peer) => {
             if (!checkRouteAdmission(scope, req, res, peer)) return;
             req.resume();
-            sendJson(res, 200, { ok: true, pid: process.pid, at: Date.now() });
+            restart.ping(res);
           },
         },
         {

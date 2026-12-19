@@ -126,7 +126,8 @@ window.__ModuleLoader__.load({
         restartBusy: "正在重启…",
         restartWaiting: "等 Harness 起来后自动刷新",
         restartFailed: "未能确认重启",
-        restartTimeout: "未检测到新实例。",
+        restartTimeout: "未检测到就绪的新实例。",
+        restartUnsupported: "自动重启仅支持 Windows 桌面版。",
         restartChecking: "先查一下…",
         restartCheckTitle: "重启前先看一眼",
         restartCheckNote: "仅列出当前宿主的会话。请检查所有窗口并保存工作，确认后将再次盘点。",
@@ -219,7 +220,8 @@ window.__ModuleLoader__.load({
         restartBusy: "Restarting…",
         restartWaiting: "Waiting for Harness, then reloading",
         restartFailed: "Restart unconfirmed",
-        restartTimeout: "No new instance detected. ",
+        restartTimeout: "No new instance was ready in time. ",
+        restartUnsupported: "Automatic restart requires the Windows desktop app. ",
         restartChecking: "Checking…",
         restartCheckTitle: "Before restarting",
         restartCheckNote: "Only this host is listed. Check all windows and save your work. Confirmation triggers another check.",
@@ -3768,71 +3770,63 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function restartSignal(ms) {
-      return typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-        ? AbortSignal.timeout(ms) : undefined;
+    function validInstance(info) {
+      return info && Number.isSafeInteger(info.pid) && info.pid > 0 &&
+        typeof info.bootId === "string" && info.bootId.trim().length > 0;
     }
 
-    function requestRestart(token) {
-      return fetch(RESTART_URL, {
+    async function hostRequest(path, options, status, ms) {
+      var controller = new AbortController();
+      var timer;
+      var timeout = new Promise(function (_, reject) {
+        timer = setTimeout(function () {
+          controller.abort();
+          reject(new Error("timeout"));
+        }, ms);
+      });
+      async function read() {
+        var response = await fetch(path, assign({
+          cache: "no-store", credentials: "same-origin", signal: controller.signal,
+        }, options));
+        var payload = await response.json();
+        if (response.status !== status || !payload || payload.ok !== true) {
+          throw new Error(payload && payload.error);
+        }
+        return payload;
+      }
+      try {
+        return await Promise.race([read(), timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function requestRestart(snapshot) {
+      var accepted = await hostRequest(RESTART_URL, {
         method: "POST",
-        signal: restartSignal(10000),
-        headers: { "content-type": "application/json", "x-folders-confirm": token },
+        headers: { "content-type": "application/json", "x-folders-confirm": snapshot.confirmation },
         body: "{}",
-        cache: "no-store",
-        credentials: "same-origin",
-      }).then(function (response) {
-        return response
-          .json()
-          .catch(function () {
-            return null;
-          })
-          .then(function (payload) {
-            if (response.status !== 202 || !payload || payload.ok !== true) {
-              throw new Error(payload && payload.error);
-            }
-            return payload;
-          });
-      });
+      }, 202, 10000);
+      if (accepted.pid !== snapshot.pid || accepted.bootId !== snapshot.bootId) {
+        throw new Error("review");
+      }
     }
 
-    // 重启前盘点：宿主把活着的对话列出来，界面上先过一眼
-    function requestSessions() {
-      return fetch(SESSIONS_URL, { signal: restartSignal(10000), cache: "no-store", credentials: "same-origin" }).then(function (
-        response
-      ) {
-        return response
-          .json()
-          .catch(function () {
-            return null;
-          })
-          .then(function (payload) {
-            if (!response.ok || !payload || payload.ok !== true) {
-              var reason = payload && payload.error ? payload.error : "HTTP " + response.status;
-              throw new Error(reason);
-            }
-            return payload;
-          });
-      });
-    }
-
-    function pingHost() {
-      return fetch(PING_URL, { signal: restartSignal(2000), cache: "no-store", credentials: "same-origin" }).then(function (
-        response
-      ) {
-        if (!response.ok) return { alive: false, pid: null };
-        return response
-          .json()
-          .catch(function () {
-            return null;
-          })
-          .then(function (payload) {
-            return {
-              alive: true,
-              pid: payload && typeof payload.pid === "number" ? payload.pid : null,
-            };
-          });
-      });
+    async function requestSessions() {
+      var info = await hostRequest(SESSIONS_URL, {}, 200, 10000);
+      if (!Array.isArray(info.sessions) || !info.counts || info.counts.total !== info.sessions.length ||
+          info.sessions.some(function (item) {
+            return !item || typeof item.id !== "string" || !item.id ||
+              (item.title != null && typeof item.title !== "string");
+          })) {
+        throw new Error("inventory");
+      }
+      if (info.platform !== "win32" || !validInstance(info) || info.counts.idle !== info.counts.total ||
+          info.sessions.some(function (item) { return item.status !== "idle"; }) ||
+          typeof info.confirmation !== "string" || !info.confirmation.trim()) {
+        info.confirmation = null;
+      }
+      return info;
     }
 
     function RestartButton() {
@@ -3847,7 +3841,6 @@ window.__ModuleLoader__.load({
       var snapshot = snapshotState[0];
       var setSnapshot = snapshotState[1];
       var wrapRef = useRef(null);
-      var oldPidRef = useRef(null);
       var pending = useRef(false);
 
       // 弹层点外面 / 按 Esc 关掉；重启进行中不给关，怕主人看不到结果
@@ -3870,54 +3863,64 @@ window.__ModuleLoader__.load({
         [phase]
       );
 
-      // 重启中：等旧实例真的断掉，再轮询到新实例，然后刷新页面
+      // A reconnect, a hot reload or a 202 alone cannot establish readiness.
       useEffect(
         function () {
           if (phase !== "running") return undefined;
           var attempts = 0;
           var active = true;
+          var polling = false;
           var timer = null;
+          function fail(message) {
+            active = false;
+            clearInterval(timer);
+            pending.current = false;
+            setError(message);
+            setPhase("failed");
+          }
+          async function poll() {
+            if (++attempts > PING_ATTEMPTS) return fail(copy.restartTimeout + copy.restartManual);
+            if (polling) return;
+            polling = true;
+            try {
+              var info = await hostRequest(PING_URL, {}, 200, 2000);
+              if (!active || info.ready !== true || !validInstance(info) ||
+                  info.pid === snapshot.pid || info.bootId === snapshot.bootId) return;
+            } catch (error) {
+              return; // The server may be temporarily offline during restart.
+            } finally {
+              polling = false;
+            }
+            active = false;
+            clearInterval(timer);
+            try {
+              window.location.reload();
+            } catch (error) {
+              fail(copy.restartManual);
+            }
+          }
           var settle = setTimeout(function () {
-            timer = setInterval(function () {
-              attempts += 1;
-              if (attempts > PING_ATTEMPTS) {
-                clearInterval(timer);
-                active = false;
-                pending.current = false;
-                setError(copy.restartTimeout + copy.restartManual);
-                setPhase("failed");
-                return;
-              }
-              pingHost()
-                .then(function (info) {
-                  if (!active || !info.alive || !info.pid || info.pid === oldPidRef.current) return;
-                  active = false;
-                  clearInterval(timer);
-                  window.location.reload();
-                })
-                .catch(function () { /* wait for a verified new PID */ });
-            }, PING_INTERVAL_MS);
+            timer = setInterval(poll, PING_INTERVAL_MS);
           }, RESTART_SETTLE_MS);
           return function () {
             active = false;
             clearTimeout(settle);
-            if (timer) clearInterval(timer);
+            clearInterval(timer);
           };
         },
-        [phase]
+        [phase, snapshot]
       );
 
       function fire() {
         if (pending.current || !snapshot || !snapshot.confirmation) return;
         pending.current = true;
-        oldPidRef.current = snapshot.pid;
         setPhase("checking");
-        requestRestart(snapshot.confirmation)
+        requestRestart(snapshot)
           .then(function () { setPhase("running"); })
           .catch(function (failure) {
             pending.current = false;
-            setError(failure.message === "busy" ? copy.restartLocked :
-              failure.message === "review" ? copy.restartReview : copy.restartManual);
+            setError(failure && failure.message === "busy" ? copy.restartLocked :
+              failure && failure.message === "review" ? copy.restartReview : copy.restartManual);
             setPhase("failed");
           });
       }
@@ -4035,7 +4038,9 @@ window.__ModuleLoader__.load({
                 ? h("div", { className: "pf-restart-pop-note" }, copy.restartCheckEmpty)
                 : null,
             snapshot && snapshot.confirmation ? null :
-              h("div", { className: "pf-restart-pop-note pf-restart-warn" }, copy.restartManual),
+              h("div", { className: "pf-restart-pop-note pf-restart-warn" },
+                snapshot && snapshot.platform && snapshot.platform !== "win32" ? copy.restartUnsupported : "",
+                copy.restartManual),
             h(
               "div",
               { className: "pf-restart-pop-actions" },
