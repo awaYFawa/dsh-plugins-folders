@@ -2,7 +2,7 @@
 
 **English** | [中文](README.md)
 
-A folder layer for the **Plugins** page of DeepSeek Harness: sort installed plugins into groups, flip a whole group on or off, search across groups, drag to reorder, and reinstall anything you removed from its uninstall record.
+A folder layer for the **Plugins** page of DeepSeek Harness: sort installed plugins into groups, flip a whole group on or off, search across groups, drag to reorder, and reinstall a verified package from its uninstall record.
 
 > After a few dozen plugins the list turns into an ever-growing conveyor belt. This plugin adds your own shelving on top of it — it never changes what a plugin does, only how the page presents it.
 
@@ -13,7 +13,7 @@ A folder layer for the **Plugins** page of DeepSeek Harness: sort installed plug
 3. **Batch operations** — select many rows, then "Move to…" another folder or toggle them together. Every change can be **undone**.
 4. **Search** — filter by plugin name or description across all folders.
 5. **Long-press drag reordering** — hold for ~320 ms to pick up a plugin or an entire folder and drop it where you want it. Order is stored with the grouping.
-6. **Right-click uninstall with records** — right-click any row to uninstall the plugin (the folders plugin itself refuses to uninstall itself). Removed plugins are recorded under "Uninstalled" and can be **reinstalled in one click** from their original install source, or the record can be dropped.
+6. **Right-click uninstall** saves the source, package and version before removal. Reinstall uses the recorded Git ref, absolute local path or exact registry version. URL credentials and query strings are removed. Without a trustworthy source and version, choose the source again on the Plugins page. Failed or unverified installs keep the record.
 7. **Restart Harness** lists sessions on this host. Save work in all windows. Even an empty or idle list requires **Confirm restart**. The server checks again and accepts one request at a time. Changes or an expired confirmation (60 seconds) require another review. Automatic restart requires a verified Windows Electron main process and no running or unknown states. If unavailable, cancelled or timed out, wait for tasks to finish, quit this instance normally and reopen it only after it exits. No forced exit or lock removal.
 8. **Light and dark themes** — every colour comes from host theme tokens, so text, checkboxes, switches and primary buttons keep enough contrast on the dark theme (measured per element against WCAG: all ≥4.5:1).
 9. **Follows the UI language** — ships Chinese and English copy, switched with the host locale.

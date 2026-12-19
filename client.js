@@ -111,7 +111,12 @@ window.__ModuleLoader__.load({
         reinstall: "重新安装",
         removeRecord: "移除记录",
         reinstallHint: "按卸载前的安装地址重新安装",
-        uninstallRecorded: "已记入卸载记录，可从这里重新安装",
+        uninstallRecorded: "已记入卸载记录",
+        chooseSource: "缺少可靠来源或版本，请在插件页重新选择安装来源。",
+        historyError: "无法保存卸载记录，请检查浏览器存储。",
+        refreshBeforeRemove: "卸载未确认，请检查清单和浏览器存储后重试 · ",
+        installUnverified: "安装失败或包名、版本未核实，已保留记录。",
+
         restart: "重启 Harness",
         restartOther: "其他状态",
         restartManual: "请先等待任务完成、保存所有窗口的工作，再手动正常退出当前实例，确认退出后重新打开。",
@@ -198,7 +203,12 @@ window.__ModuleLoader__.load({
         reinstall: "Reinstall",
         removeRecord: "Remove entry",
         reinstallHint: "Reinstall from the address recorded at uninstall",
-        uninstallRecorded: "Recorded — you can reinstall it from here",
+        uninstallRecorded: "Saved to uninstall history",
+        chooseSource: "Missing verified source or version. Choose the source again on the Plugins page.",
+        historyError: "Could not save uninstall history. Check browser storage.",
+        refreshBeforeRemove: "Removal unconfirmed. Check inventory and browser storage, then retry · ",
+        installUnverified: "Install failed or package and version unverified. Record kept.",
+
         restart: "Restart Harness",
         restartOther: "Other",
         restartManual: "Wait for all tasks and save work in every window. Quit this instance normally and reopen it only after it exits.",
@@ -296,14 +306,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function itemFrom(name, meta, version, enabled, readOnlyReason, installTarget) {
-      var target = null;
-      if (installTarget && typeof installTarget === "object" && typeof installTarget.spec === "string") {
-        target = {
-          spec: installTarget.spec,
-          version: typeof installTarget.version === "string" ? installTarget.version : "",
-        };
-      }
+    function itemFrom(name, meta, version, enabled, readOnlyReason) {
       return {
         name: name,
         title: localeText(meta && meta.title) || shortName(name),
@@ -313,7 +316,6 @@ window.__ModuleLoader__.load({
         enabled: enabled === true,
         readOnly: typeof readOnlyReason === "string" && readOnlyReason.length > 0,
         readOnlyReason: typeof readOnlyReason === "string" ? readOnlyReason : "",
-        installTarget: target,
       };
     }
 
@@ -325,7 +327,7 @@ window.__ModuleLoader__.load({
         for (var index = 0; index < payload.packages.length; index += 1) {
           var entry = payload.packages[index];
           if (!entry || typeof entry.name !== "string") continue;
-          items.push(itemFrom(entry.name, entry.meta, entry.version, entry.enabled, "host-snapshot", null));
+          items.push(itemFrom(entry.name, entry.meta, entry.version, entry.enabled, "host-snapshot"));
         }
         return items;
       } catch (error) {
@@ -377,7 +379,7 @@ window.__ModuleLoader__.load({
               if ((!meta || meta.description === undefined) && typeof bundle.description === "string") {
                 meta = { title: meta && meta.title, description: bundle.description, icon: meta && meta.icon };
               }
-              items.push(itemFrom(bundle.name, meta, bundle.version, enabled, bundle.readOnlyReason, bundle.installTarget));
+              items.push(itemFrom(bundle.name, meta, bundle.version, enabled, bundle.readOnlyReason));
             }
             resolve({ source: "remote", items: items });
           })
@@ -422,7 +424,7 @@ window.__ModuleLoader__.load({
           x.name !== y.name ||
           x.enabled !== y.enabled ||
           x.version !== y.version ||
-          x.readOnly !== y.readOnly ||
+          x.readOnlyReason !== y.readOnlyReason ||
           x.title !== y.title ||
           x.icon !== y.icon ||
           x.description !== y.description
@@ -576,48 +578,124 @@ window.__ModuleLoader__.load({
     }
 
     // ── 卸载记录 ──────────────────────────────────────────────────────
+    // Only the uninstall path needs provenance. Fetch it fresh, never from a UI snapshot.
+    var PACKAGE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/i;
+    var VERSION = /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/;
+
+    function cleanURL(raw) {
+      try {
+        var url = new URL(raw);
+        if (!/^(?:https?|git|git\+(?:https?|ssh)):$/.test(url.protocol) || !url.hostname) return "";
+        if (url.protocol !== "git+ssh:" || url.username !== "git") url.username = "";
+        url.password = "";
+        url.search = "";
+        if (url.hash && !/^#[\w./+~-]+(?:&path:[\w./~-]+)?$/.test(url.hash)) return "";
+        return url.href;
+      } catch (error) {
+        return "";
+      }
+    }
+
+    function installSource(name, version, raw, registry) {
+      if (typeof raw !== "string" || !raw || typeof version !== "string" ||
+          !PACKAGE.test(name) || !VERSION.test(version) ||
+          /[\x00-\x1f]/.test(raw) || raw !== raw.trim()) return null;
+      if (/^(?:file|link):(?:[a-z]:[\\/]|\/(?!\/)|\/\/\/|\\\\)/i.test(raw)) {
+        return /[?]|^file:\/\/[^/]*@/i.test(raw) ? null : { kind: "local", spec: raw };
+      }
+      if (raw.startsWith(name + "@")) {
+        var range = raw.slice(name.length + 1);
+        var alias = /^(npm:(?:@[\w.-]+\/)?[\w.-]+@)/.exec(range);
+        if (alias) range = range.slice(alias[1].length);
+        if (!/^[\w*~^<>=+.| -]+$/.test(range) || (VERSION.test(range) && range !== version)) return null;
+        var endpoint = registry ? cleanURL(registry) : "";
+        if (registry && (!/^https?:\/\//.test(endpoint) || endpoint.includes("#"))) return null;
+        return { kind: "registry", spec: raw, registry: endpoint, pinned: name + "@" + (alias ? alias[1] : "") + version };
+      }
+      var spec = raw.replace(/\?[^#]*/, "");
+      if (/^(?:(?:github|gitlab|bitbucket):[\w.-]+\/|git@[\w.-]+:)[\w./-]+(?:#[\w./+~-]+(?:&path:[\w./~-]+)?)?$/.test(spec)) {
+        return { kind: "git", spec: spec };
+      }
+      spec = cleanURL(raw);
+      if (!spec || !/^\/[^/]+\/.+/.test(new URL(spec).pathname)) return null;
+      return { kind: /\.(?:tgz|tar\.gz)(?:#|$)/.test(spec) ? "tarball" : "git", spec: spec };
+    }
+
+    function historyEntry(bundle, item) {
+      var target = bundle.installTarget || {};
+      var version = bundle.version || (!bundle.source && target.version);
+      var raw = bundle.source || target.spec;
+      if (!bundle.source && target.version && target.version !== version) raw = "";
+      if (!bundle.source && raw === bundle.name && target.version === version) raw += "@" + version;
+      var source = installSource(bundle.name, version, raw, bundle.registry || target.registry);
+      return {
+        name: bundle.name,
+        title: /:\/\//.test(item.title) ? shortName(bundle.name) : item.title,
+        version: typeof version === "string" && VERSION.test(version) ? version : "",
+        icon: /^data:image\//.test(item.icon) ? item.icon : "",
+        kind: source ? source.kind : "",
+        spec: source ? source.spec : "",
+        registry: source && source.registry || "",
+        at: Date.now(),
+      };
+    }
+
+    function installPlan(record) {
+      var source = installSource(record.name, record.version, record.spec, record.registry);
+      if (!source || source.kind !== record.kind) return null;
+      var options = { expected: { name: record.name, version: record.version } };
+      if (source.registry) options.registry = source.registry;
+      if (source.kind === "registry") options.saveExact = true;
+      return { spec: source.pinned || source.spec, options: options };
+    }
+
+    async function installRecorded(manager, record, plan) {
+      var result = unwrapRemote(await manager.installBundle(plan.spec, plan.options));
+      var id = result && (result.installRequestId || result.requestId);
+      if (id && !result.application) result = unwrapRemote(await manager.waitForInstall(id));
+      if (!result || result.error || result.changed !== true ||
+          (result.application !== "applied" && result.application !== "restart-required") ||
+          result.bundle !== record.name || result.version !== record.version) {
+        throw new Error("Unverified install");
+      }
+      return result;
+    }
+
     var recordsCache = null;
+
+    function loadRecords() {
+      var raw = window.localStorage.getItem(RECORD_KEY);
+      if (!raw) return [];
+      var list = JSON.parse(raw);
+      if (!Array.isArray(list)) throw new Error("Invalid history");
+      return list.map(function (entry) {
+        if (!entry || typeof entry.name !== "string") throw new Error("Invalid record");
+        // v1 used the bare package name when no source was known. Never infer a registry from it.
+        var clean = historyEntry({
+          name: entry.name, version: entry.version, source: entry.spec, registry: entry.registry,
+        }, { title: typeof entry.title === "string" && entry.title || shortName(entry.name), icon: entry.icon });
+        clean.at = typeof entry.at === "number" ? entry.at : 0;
+        return clean;
+      });
+    }
 
     function readRecords() {
       if (recordsCache) return recordsCache;
       try {
-        var raw = window.localStorage.getItem(RECORD_KEY);
-        if (!raw) {
-          recordsCache = [];
-          return recordsCache;
+        recordsCache = loadRecords();
+        if (recordsCache.length && JSON.stringify(recordsCache) !== window.localStorage.getItem(RECORD_KEY)) {
+          writeRecords(recordsCache);
         }
-        var list = JSON.parse(raw);
-        if (!Array.isArray(list)) {
-          recordsCache = [];
-          return recordsCache;
-        }
-        var records = [];
-        for (var index = 0; index < list.length; index += 1) {
-          var entry = list[index];
-          if (!entry || typeof entry.name !== "string") continue;
-          records.push({
-            name: entry.name,
-            title: typeof entry.title === "string" && entry.title ? entry.title : shortName(entry.name),
-            version: typeof entry.version === "string" ? entry.version : "",
-            icon: typeof entry.icon === "string" ? entry.icon : "",
-            spec: typeof entry.spec === "string" && entry.spec ? entry.spec : entry.name,
-            at: typeof entry.at === "number" ? entry.at : Date.now(),
-          });
-        }
-        recordsCache = records;
         return recordsCache;
       } catch (error) {
-        return [];
+        return recordsCache || [];
       }
     }
 
     function writeRecords(records) {
+      window.localStorage.setItem(RECORD_KEY, JSON.stringify(records));
       recordsCache = records;
-      try {
-        window.localStorage.setItem(RECORD_KEY, JSON.stringify(records));
-      } catch (error) {
-        /* 写不进就只在本会话可见 */
-      }
+      return records;
     }
 
     // ── 样式（注入 document.head）────────────────────────────────────
@@ -1656,6 +1734,8 @@ window.__ModuleLoader__.load({
       var query = queryState[0];
       var setQuery = queryState[1];
 
+      var installing = useRef(null);
+      if (!installing.current) installing.current = new Set();
       var recordsState = useState(readRecords);
       var records = recordsState[0];
       var setRecords = recordsState[1];
@@ -2487,34 +2567,60 @@ window.__ModuleLoader__.load({
         restorePlacement(action.from);
       }
 
-      /** 卸载一个或多个插件包；成功的会记入「已卸载」以便重新安装。 */
-      function applyRemove(names) {
-        var manager = getManager();
-        if (!manager || typeof manager.removeBundle !== "function") {
-          setNotice("remote.pluginManager.removeBundle 不可用");
-          setAsk(null);
-          return;
+      // Persist each snapshot before invoking the destructive RPC, even if this panel unmounts.
+      async function removeRecorded(manager, bundle) {
+        var name = bundle.name;
+        var item = known[name];
+        if (bundle.installed === false || bundle.readOnlyReason || bundle.removable === false ||
+            item.version !== (bundle.version || "")) throw new Error(copy.refreshBeforeRemove);
+        var entry = historyEntry(bundle, item);
+        var previous = loadRecords();
+        var kept = previous.filter(function (row) { return row.name !== name; });
+        setRecords(writeRecords([entry].concat(kept)));
+        var answer = await manager.removeBundle(name);
+        var result = answer && answer.value;
+        if (answer && answer.ok === true && result && result.changed === true && !result.error &&
+            (result.application === "applied" || result.application === "restart-required")) return;
+        // An interrupted RPC may have committed. Keep the recovery record unless failure is explicit.
+        if (result && result.changed === false) {
+          var latest = loadRecords();
+          var index = latest.findIndex(function (row) { return row.name === name && row.at === entry.at; });
+          if (index >= 0) {
+            latest.splice(index, 1, ...previous.filter(function (row) { return row.name === name; }));
+            setRecords(writeRecords(latest));
+          }
         }
+        throw new Error(copy.refreshBeforeRemove);
+      }
+
+      async function applyRemove(names) {
+        var manager = getManager();
         var targets = names.filter(function (name) {
           var item = known[name];
           return name !== SELF && item && !item.readOnly && !scan.readOnly;
         });
         setAsk(null);
         if (targets.length === 0) return;
-        setNotice("");
         var pending = {};
-        targets.forEach(function (name) {
-          pending[name] = true;
-        });
+        targets.forEach(function (name) { pending[name] = true; });
         setBusy(pending);
+        setNotice("");
         var failures = [];
         var succeeded = [];
-        var cursor = 0;
-        var step = function () {
-          if (cursor >= targets.length) {
-            setBusy({});
-            setSelected({});
-            setUndo(null);
+        try {
+          if (typeof manager.removeBundle !== "function") throw new Error();
+          var live = unwrapRemote(await manager.listBundles({ names: targets }));
+          for (var name of targets) {
+            try {
+              var matches = live.filter(function (bundle) { return bundle.name === name; });
+              if (matches.length !== 1) throw new Error();
+              await removeRecorded(manager, matches[0]);
+              succeeded.push(name);
+            } catch (error) {
+              failures.push(name);
+            }
+          }
+          if (succeeded.length) {
             commit({
               folders: folders.map(function (folder) {
                 return {
@@ -2526,110 +2632,52 @@ window.__ModuleLoader__.load({
                 };
               }),
             });
-            setReload(function (value) {
-              return value + 1;
-            });
-            if (succeeded.length > 0) rememberRemoved(succeeded);
-            if (failures.length > 0) setNotice(failures.join("；"));
-            else if (succeeded.length > 0) setNotice(copy.uninstallRecorded);
-            return;
           }
-          var name = targets[cursor];
-          cursor += 1;
-          Promise.resolve(manager.removeBundle(name))
-            .then(function (answer) {
-              checkChange(unwrapRemote(answer, "卸载失败"));
-              succeeded.push(name);
-            })
-            .catch(function (error) {
-              failures.push(name + "：" + String((error && error.message) || error));
-            })
-            .then(step);
-        };
-        step();
-      }
-
-      /** 把成功的卸载写进记录（含卸载前的安装地址，供重新安装使用）。 */
-      function rememberRemoved(names) {
-        var added = names.map(function (name) {
-          var item = known[name];
-          return {
-            name: name,
-            title: item ? item.title : shortName(name),
-            version: item ? item.version : "",
-            icon: item ? item.icon : "",
-            spec: item && item.installTarget && item.installTarget.spec ? item.installTarget.spec : name,
-            at: Date.now(),
-          };
-        });
-        setRecords(function (previous) {
-          var kept = previous.filter(function (record) {
-            return names.indexOf(record.name) < 0;
-          });
-          var next = added.concat(kept).slice(0, 60);
-          writeRecords(next);
-          return next;
-        });
-      }
-
-      /** 安装结果可能先返回请求号，再等它落定。 */
-      function settleInstall(manager, result) {
-        var requestId =
-          result && typeof result === "object" ? result.installRequestId || result.requestId : undefined;
-        if (typeof requestId === "string" && typeof manager.waitForInstall === "function") {
-          return Promise.resolve(manager.waitForInstall(requestId)).then(function (answer) {
-            var settled = checkChange(unwrapRemote(answer, "等待安装结果失败"));
-            return settled === null || settled === undefined ? result : settleInstall(manager, settled);
-          });
+          setNotice(failures.length ? copy.refreshBeforeRemove + failures.join(", ") : copy.uninstallRecorded);
+        } catch (error) {
+          setNotice(copy.refreshBeforeRemove + targets.join(", "));
+        } finally {
+          setBusy({});
+          setSelected({});
+          setUndo(null);
+          setReload(function (value) { return value + 1; });
         }
-        return checkChange(result);
       }
 
-      function reinstall(record) {
-        var manager = getManager();
-        if (!manager || typeof manager.installBundle !== "function") {
-          setNotice("remote.pluginManager.installBundle 不可用");
+      async function reinstall(record) {
+        if (installing.current.has(record.name)) return;
+        var plan = installPlan(record);
+        if (!plan) {
+          setNotice(copy.chooseSource);
           return;
         }
+        installing.current.add(record.name);
         setNotice("");
-        var pending = {};
-        pending[record.name] = true;
-        setBusy(pending);
-        Promise.resolve(manager.installBundle(record.spec || record.name, {}))
-          .then(function (answer) {
-            return settleInstall(manager, unwrapRemote(answer, "重新安装失败"));
-          })
-          .then(function (result) {
-            if (result && typeof result === "object" && result.application === "restart-required") {
-              setNotice(copy.restartHint);
-            }
-            setRecords(function (previous) {
-              var next = previous.filter(function (entry) {
-                return entry.name !== record.name;
-              });
-              writeRecords(next);
-              return next;
-            });
-            setReload(function (value) {
-              return value + 1;
-            });
-          })
-          .catch(function (error) {
-            setNotice(record.name + " 重新安装失败：" + String((error && error.message) || error));
-          })
-          .then(function () {
-            setBusy({});
+        setBusy(function (prev) { return assign({}, prev, { [record.name]: true }); });
+        try {
+          var result = await installRecorded(getManager(), record, plan);
+          var next = loadRecords().filter(function (entry) {
+            return entry.name !== record.name || entry.at !== record.at ||
+              entry.spec !== record.spec || entry.version !== record.version;
           });
+          setRecords(writeRecords(next));
+          if (result.application === "restart-required") setNotice(copy.restartHint);
+        } catch (error) {
+          setNotice(record.name + " · " + copy.installUnverified);
+        } finally {
+          installing.current.delete(record.name);
+          setBusy(function (prev) { return assign({}, prev, { [record.name]: false }); });
+          setReload(function (value) { return value + 1; });
+        }
       }
 
       function forgetRecord(name) {
-        setRecords(function (previous) {
-          var next = previous.filter(function (record) {
-            return record.name !== name;
-          });
-          writeRecords(next);
-          return next;
-        });
+        if (installing.current.has(name)) return;
+        try {
+          setRecords(writeRecords(loadRecords().filter(function (record) { return record.name !== name; })));
+        } catch (error) {
+          setNotice(copy.historyError);
+        }
       }
 
       function runAsk() {
@@ -3166,15 +3214,15 @@ window.__ModuleLoader__.load({
               h("span", { className: "pf-title", title: record.name }, record.title),
               record.version ? h("span", { className: "pf-ver" }, "v" + record.version) : null
             ),
-            h("div", { className: "pf-desc" }, record.spec || record.name)
+            h("div", { className: "pf-desc" }, record.spec || copy.chooseSource)
           ),
           h(
             "button",
             {
               type: "button",
               className: "pf-btn-primary",
-              disabled: busy[record.name] === true,
-              title: copy.reinstallHint,
+              disabled: !record.spec || busy[record.name] === true,
+              title: record.spec ? copy.reinstallHint : copy.chooseSource,
               onClick: function () {
                 reinstall(record);
               },
@@ -3186,6 +3234,7 @@ window.__ModuleLoader__.load({
             {
               type: "button",
               className: "pf-btn",
+              disabled: busy[record.name] === true,
               onClick: function () {
                 forgetRecord(record.name);
               },
