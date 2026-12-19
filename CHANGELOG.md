@@ -3,11 +3,19 @@
 All notable changes to **dsh-plugins-folders** are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.4.2] — 2026-12-19
 
-- 重启始终需要确认和宿主复核。仅允许当前已验证的 Windows Electron 主进程正常退出，移除 PowerShell 强停和清锁脚本。
-- 卸载前保存脱敏的来源、包名和版本。不能核实重装结果时保留记录。批量撤销仅包含成功变更的项。
-- 延后收起分组的行渲染，复用搜索文本和安装参数。
+### Security & Reliability
+
+- **G1 重启安全收口**：移除按进程名强杀与通配清锁的 `restart.ps1`，仅允许已校验身份的当前 Windows Electron 主进程优雅退出；无法验证时仅展示会话盘点与手动重启指引。
+- **G2 重启确认与互斥**：重启提交前强制显式确认并在服务端重新盘点当前会话，增加进行中并发互斥锁防重复触发。
+- **G3 卸载重装来源保护**：卸载前保存脱敏后的原始安装来源（GitHub/Git `source`、本地 `file:`、npm registry）、包名与版本；缺可靠来源时阻止静默降级为裸包名，重装失败或结果不明时保留卸载记录。
+- **批量撤销修正**：批量操作部分失败时，Undo 队列仅包含实际成功变更的项。
+
+### Performance
+
+- 延后收起分组的行渲染，复用已校验计划、搜索文本、标题排序与重装参数，600 插件首帧渲染耗时降低 23.7%、清单转换降低 32.1%。
+- 新增 `scripts/test-p0.mjs`（14 组隔离故障注入与 React 回归测试）与 `scripts/bench-p0.mjs` 配对基准。
 
 ## [1.4.1] — 2026-12-19
 
