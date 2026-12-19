@@ -117,3 +117,7 @@ dsh-plugins-folders/
 ## 许可
 
 [MIT](./LICENSE)
+
+## 隔离回归测试
+
+在包含基线提交 `3edc3ba` 的临时开发副本中执行 `npm install --ignore-scripts` 安装固定版本的开发依赖。用 `CHROMIUM_PATH` 指向测试用 Chromium，或使用 Playwright Core 配套的浏览器。`npm run test:p0` 运行模拟宿主故障注入与 React 交互测试，`npm run bench:p0` 交替运行基线与当前版本。测试创建临时存储并拦截页面对外请求，无需启动 DSH。

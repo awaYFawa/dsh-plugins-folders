@@ -117,3 +117,7 @@ That plugin is probably owned by a higher-level config (read-only), or a previou
 ## License
 
 [MIT](./LICENSE)
+
+## Isolated regression tests
+
+In a temporary development checkout with the Git baseline `3edc3ba`, install the pinned dev dependencies with `npm install --ignore-scripts`. Point `CHROMIUM_PATH` at a test Chromium executable or use the browser installed by Playwright Core. Run `npm run test:p0` for mock-host fault injection and React interaction tests and `npm run bench:p0` for alternating baseline/current measurements. The fixture creates disposable storage and blocks external page requests. No DSH instance is needed.
