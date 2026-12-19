@@ -12,6 +12,7 @@
  * failing inventory read must never keep the Host row from activating.
  */
 
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const RESTART_PATH = '/plugins-folders/restart';
@@ -166,12 +167,15 @@ export function collectOpenSessions(ctx) {
   let live = [];
   try {
     live = agents.list();
+    if (!Array.isArray(live)) throw new Error('invalid agent list');
   } catch (error) {
     return { ok: false, error: describeError(error), sessions: [], counts: null };
   }
 
   for (const agent of live) {
-    if (!agent || typeof agent.id !== 'string') continue;
+    if (!agent || typeof agent.id !== 'string' || !agent.id) {
+      return { ok: false, error: 'invalid agent', sessions: [], counts: null };
+    }
     const session = agent.session;
     const header = (session && session.header) || {};
     let title = '';
@@ -184,7 +188,7 @@ export function collectOpenSessions(ctx) {
     sessions.push({
       id: agent.id,
       title,
-      status: agent.status === 'running' ? 'running' : 'idle',
+      status: typeof agent.status === 'string' && agent.status ? agent.status : 'unknown',
       kind: header.origin === 'subagent' ? 'sub' : 'main',
       parent: typeof header.parentSession === 'string' ? header.parentSession : null,
       depth: Number.isInteger(header.delegationDepth) ? header.delegationDepth : 0,
@@ -202,11 +206,67 @@ export function collectOpenSessions(ctx) {
   const counts = {
     total: sessions.length,
     running: sessions.filter((item) => item.status === 'running').length,
-    idle: sessions.filter((item) => item.status !== 'running').length,
+    idle: sessions.filter((item) => item.status === 'idle').length,
+    other: sessions.filter((item) => !['running', 'idle'].includes(item.status)).length,
     main: sessions.filter((item) => item.kind === 'main').length,
     sub: sessions.filter((item) => item.kind === 'sub').length,
   };
   return { ok: true, at: Date.now(), pid: process.pid, counts, sessions };
+}
+
+// One active exit per loaded host module, even across route registrations.
+let restarting = false;
+
+function restartHandlers(ctx) {
+  const tickets = new Map();
+  function inventory() {
+    try {
+      return collectOpenSessions(ctx);
+    } catch {
+      return { ok: false };
+    }
+  }
+  function preview(res) {
+    const snapshot = inventory();
+    if (!snapshot.ok) return sendJson(res, 503, { ok: false, error: 'inventory' });
+    if (!restarting && snapshot.counts.total === snapshot.counts.idle && currentApp()) {
+      const token = randomUUID();
+      if (tickets.size >= 32) tickets.delete(tickets.keys().next().value);
+      tickets.set(token, { expires: Date.now() + 60000, sessions: JSON.stringify(snapshot.sessions) });
+      snapshot.confirmation = token;
+    }
+    sendJson(res, 200, snapshot);
+  }
+  function submit(req, res) {
+    const reject = (error, status = 409) => sendJson(res, status, { ok: false, error });
+    if (restarting) return reject('busy');
+    const token = req.headers?.['x-folders-confirm'];
+    const ticket = tickets.get(token);
+    if (!ticket) return reject('review');
+    tickets.delete(token);
+    restarting = true;
+    const release = () => { restarting = false; };
+    try {
+      const app = currentApp();
+      const snapshot = inventory();
+      if (!snapshot.ok) {
+        release();
+        return reject('inventory', 503);
+      }
+      if (!app || Date.now() >= ticket.expires || snapshot.counts.total !== snapshot.counts.idle ||
+          JSON.stringify(snapshot.sessions) !== ticket.sessions) {
+        release();
+        return reject('review');
+      }
+      tickets.clear();
+      quitCurrentApp(app, release);
+      sendJson(res, 202, { ok: true, pid: process.pid });
+    } catch {
+      release();
+      reject('manual', 503);
+    }
+  }
+  return { preview, submit };
 }
 
 function checkRouteAdmission(ctx, req, res, peer) {
@@ -329,6 +389,7 @@ export function apply(ctx) {
 
       // 一键重启：三条同源路由。各自 try，一条失败不影响其余。
       const disposers = [];
+      const restart = restartHandlers(ctx);
 
       const routes = [
         {
@@ -349,13 +410,7 @@ export function apply(ctx) {
               sendJson(res, 405, { ok: false, error: 'method not allowed' });
               return;
             }
-            let snapshot;
-            try {
-              snapshot = collectOpenSessions(ctx);
-            } catch (error) {
-              snapshot = { ok: false, error: describeError(error), sessions: [], counts: null };
-            }
-            sendJson(res, snapshot.ok ? 200 : 503, snapshot);
+            restart.preview(res);
           },
         },
         {
@@ -368,7 +423,7 @@ export function apply(ctx) {
               sendJson(res, 405, { ok: false, error: 'method not allowed' });
               return;
             }
-            sendJson(res, 409, { ok: false, error: 'manual restart required' });
+            restart.submit(req, res);
           },
         },
       ];

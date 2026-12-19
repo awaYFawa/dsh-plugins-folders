@@ -113,14 +113,18 @@ window.__ModuleLoader__.load({
         reinstallHint: "按卸载前的安装地址重新安装",
         uninstallRecorded: "已记入卸载记录，可从这里重新安装",
         restart: "重启 Harness",
+        restartOther: "其他状态",
+        restartManual: "请先等待任务完成、保存所有窗口的工作，再手动正常退出当前实例，确认退出后重新打开。",
+        restartReview: "盘点已变化或确认已失效，请重新盘点。",
+        restartLocked: "已有重启请求，请等待结果。",
         restartBusy: "正在重启…",
         restartWaiting: "等 Harness 起来后自动刷新",
-        restartFailed: "重启没成功：",
-        restartTimeout: "等太久没等到 Harness，手动刷新一下页面吧",
+        restartFailed: "未能确认重启",
+        restartTimeout: "未检测到新实例。",
         restartChecking: "先查一下…",
         restartCheckTitle: "重启前先看一眼",
-        restartCheckNote: "这些对话还活着，重启会把它们一起掐掉；回来后还能接着聊。",
-        restartCheckFailed: "读不到对话清单（照样可以重启）：",
+        restartCheckNote: "仅列出当前宿主的会话。请检查所有窗口并保存工作，确认后将再次盘点。",
+        restartCheckFailed: "无法盘点会话。",
         restartCheckEmpty: "现在没有活着的对话。",
         restartConfirm: "确认重启",
         restartTotal: "共",
@@ -196,16 +200,20 @@ window.__ModuleLoader__.load({
         reinstallHint: "Reinstall from the address recorded at uninstall",
         uninstallRecorded: "Recorded — you can reinstall it from here",
         restart: "Restart Harness",
+        restartOther: "Other",
+        restartManual: "Wait for all tasks and save work in every window. Quit this instance normally and reopen it only after it exits.",
+        restartReview: "Sessions changed or confirmation expired. Check again.",
+        restartLocked: "A restart is already pending. Wait for it to finish.",
         restartBusy: "Restarting…",
         restartWaiting: "Waiting for Harness, then reloading",
-        restartFailed: "Restart failed: ",
-        restartTimeout: "Harness never came back — refresh this page by hand",
+        restartFailed: "Restart unconfirmed",
+        restartTimeout: "No new instance detected. ",
         restartChecking: "Checking…",
         restartCheckTitle: "Before restarting",
-        restartCheckNote: "These conversations are still open — a restart cuts them off, and they resume after.",
-        restartCheckFailed: "Could not read the conversation list (you can still restart): ",
+        restartCheckNote: "Only this host is listed. Check all windows and save your work. Confirmation triggers another check.",
+        restartCheckFailed: "Session check failed. ",
         restartCheckEmpty: "No live conversations right now.",
-        restartConfirm: "Restart now",
+        restartConfirm: "Confirm restart",
         restartTotal: "Total",
         restartTagMain: "Main",
         restartTagSub: "Sub",
@@ -3647,17 +3655,13 @@ window.__ModuleLoader__.load({
     }
 
     // ── 一键重启 ──────────────────────────────────────────────────────
-    // 按钮跑在 Harness 进程内部，关不掉自己也拉不活自己，所以只负责“叫一下”宿主：
-    // 宿主那半边起一个脱离进程树的 PowerShell（restart.ps1）去关旧实例、拉新实例。
     var RESTART_URL = "/plugins-folders/restart";
     var PING_URL = "/plugins-folders/ping";
     var SESSIONS_URL = "/plugins-folders/sessions";
 
-    // 宿主短延迟后关窗并拉起新实例，轮询通过“旧 PID 变化”或“断连后恢复”触发刷新，
-    // 避免在旧实例还活着的时候提前刷新。
     var RESTART_SETTLE_MS = 800;
     var PING_INTERVAL_MS = 400;
-    var PING_ATTEMPTS = 200;
+    var PING_ATTEMPTS = 50;
 
     function restartGlyph() {
       return h(
@@ -3686,10 +3690,10 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function requestRestart() {
+    function requestRestart(token) {
       return fetch(RESTART_URL, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-folders-confirm": token },
         body: "{}",
         cache: "no-store",
         credentials: "same-origin",
@@ -3700,11 +3704,10 @@ window.__ModuleLoader__.load({
             return null;
           })
           .then(function (payload) {
-            if (!response.ok) {
-              var reason = payload && payload.error ? payload.error : "HTTP " + response.status;
-              throw new Error(reason);
+            if (response.status !== 202 || !payload || payload.ok !== true) {
+              throw new Error(payload && payload.error);
             }
-            return payload || {};
+            return payload;
           });
       });
     }
@@ -3761,11 +3764,12 @@ window.__ModuleLoader__.load({
       var setSnapshot = snapshotState[1];
       var wrapRef = useRef(null);
       var oldPidRef = useRef(null);
+      var pending = useRef(false);
 
       // 弹层点外面 / 按 Esc 关掉；重启进行中不给关，怕主人看不到结果
       useEffect(
         function () {
-          if (phase === "idle" || phase === "running") return undefined;
+          if (phase !== "check" && phase !== "failed") return undefined;
           var onDown = function (event) {
             if (wrapRef.current && !wrapRef.current.contains(event.target)) setPhase("idle");
           };
@@ -3788,32 +3792,23 @@ window.__ModuleLoader__.load({
           if (phase !== "running") return undefined;
           var attempts = 0;
           var timer = null;
-          var sawDown = false;
           var settle = setTimeout(function () {
             timer = setInterval(function () {
               attempts += 1;
               if (attempts > PING_ATTEMPTS) {
                 clearInterval(timer);
-                setError(copy.restartTimeout);
+                pending.current = false;
+                setError(copy.restartTimeout + copy.restartManual);
                 setPhase("failed");
                 return;
               }
               pingHost()
                 .then(function (info) {
-                  if (!info || !info.alive) {
-                    sawDown = true;
-                    return;
-                  }
-                  var pidChanged =
-                    info.pid !== null && oldPidRef.current !== null && info.pid !== oldPidRef.current;
-                  if (!sawDown && !pidChanged) return;
+                  if (!info.alive || !info.pid || info.pid === oldPidRef.current) return;
                   clearInterval(timer);
                   window.location.reload();
                 })
-                .catch(function () {
-                  // 连不上也算一次“断掉”，等它回来即可
-                  sawDown = true;
-                });
+                .catch(function () { /* wait for a verified new PID */ });
             }, PING_INTERVAL_MS);
           }, RESTART_SETTLE_MS);
           return function () {
@@ -3824,46 +3819,36 @@ window.__ModuleLoader__.load({
         [phase]
       );
 
-      function fire(initialSnapshot) {
-        var snap = initialSnapshot && typeof initialSnapshot.pid === "number" ? initialSnapshot : snapshot;
-        setError("");
-        oldPidRef.current = snap && typeof snap.pid === "number" ? snap.pid : null;
-        setPhase("running");
-        requestRestart()
-          .then(function (payload) {
-            if (payload && typeof payload.pid === "number") oldPidRef.current = payload.pid;
-          })
+      function fire() {
+        if (pending.current || !snapshot || !snapshot.confirmation) return;
+        pending.current = true;
+        oldPidRef.current = snapshot.pid;
+        setPhase("checking");
+        requestRestart(snapshot.confirmation)
+          .then(function () { setPhase("running"); })
           .catch(function (failure) {
-            setError(String((failure && failure.message) || failure));
+            pending.current = false;
+            setError(failure.message === "busy" ? copy.restartLocked :
+              failure.message === "review" ? copy.restartReview : copy.restartManual);
             setPhase("failed");
           });
       }
 
-      // 点按钮先查一下：没有智能体在工作时直接重启，有运行中的智能体再弹窗确认
       function beginCheck() {
+        if (pending.current) return;
+        pending.current = true;
         setError("");
         setSnapshot(null);
         setPhase("checking");
         requestSessions()
           .then(function (payload) {
-            var runningCount =
-              payload && payload.counts && typeof payload.counts.running === "number"
-                ? payload.counts.running
-                : payload && Array.isArray(payload.sessions)
-                  ? payload.sessions.filter(function (item) {
-                      return item && item.status === "running";
-                    }).length
-                  : 0;
-            if (runningCount === 0) {
-              fire(payload);
-              return;
-            }
+            pending.current = false;
             setSnapshot(payload);
             setPhase("check");
           })
-          .catch(function (failure) {
-            setError(String((failure && failure.message) || failure));
-            setSnapshot(null);
+          .catch(function () {
+            pending.current = false;
+            setError(copy.restartCheckFailed);
             setPhase("check");
           });
       }
@@ -3883,9 +3868,9 @@ window.__ModuleLoader__.load({
           h(
             "span",
             {
-              className: "pf-sess-state " + (item.status === "running" ? "is-running" : "is-idle"),
+              className: "pf-sess-state " + (item.status === "idle" ? "is-idle" : "is-running"),
             },
-            item.status === "running" ? copy.restartTagRunning : copy.restartTagIdle
+            item.status === "running" ? copy.restartTagRunning : item.status === "idle" ? copy.restartTagIdle : copy.restartOther
           )
         );
       }
@@ -3929,7 +3914,7 @@ window.__ModuleLoader__.load({
             h("div", { className: "pf-restart-pop-title" }, copy.restartCheckTitle),
             error ? null : h("div", { className: "pf-restart-pop-note" }, copy.restartCheckNote),
             error
-              ? h("div", { className: "pf-restart-pop-note pf-restart-warn" }, copy.restartCheckFailed + error)
+              ? h("div", { className: "pf-restart-pop-note pf-restart-warn" }, error)
               : null,
             counts
               ? h(
@@ -3953,7 +3938,7 @@ window.__ModuleLoader__.load({
                     " · " +
                     copy.restartTagIdle +
                     " " +
-                    counts.idle
+                    counts.idle + (counts.other ? " · " + copy.restartOther + " " + counts.other : "")
                 )
               : null,
             rows.length
@@ -3961,6 +3946,8 @@ window.__ModuleLoader__.load({
               : !error && snapshot
                 ? h("div", { className: "pf-restart-pop-note" }, copy.restartCheckEmpty)
                 : null,
+            snapshot && snapshot.confirmation ? null :
+              h("div", { className: "pf-restart-pop-note pf-restart-warn" }, copy.restartManual),
             h(
               "div",
               { className: "pf-restart-pop-actions" },
@@ -3975,11 +3962,11 @@ window.__ModuleLoader__.load({
                 },
                 copy.cancel
               ),
-              h(
+              snapshot && snapshot.confirmation ? h(
                 "button",
                 { type: "button", className: "pf-restart-go", onClick: fire },
                 copy.restartConfirm
-              )
+              ) : null
             )
           )
         );

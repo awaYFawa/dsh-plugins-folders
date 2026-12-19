@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Plugin Folders",
-    "description": "Create folders in the Plugins panel to group installed plugins."
+    "description": "Group plugins, reinstall from recorded sources and review sessions before confirming a restart."
   }
 }
